@@ -450,7 +450,7 @@ async function ingest(sets,pre=''){
       for(const old of PARTS[d]||[]){if(+old.split('_')[1]>=np)await db.doc('days/'+old).delete()}
       log+=`${d}: 새로 ${neu}줄${chg?`, 바뀐 ${chg}줄`:''} 저장 → 이 날 모두 ${rows.length}줄 (겹친 ${nd[d].size-neu-chg}줄은 한 번만)\n`}catch(e){log+=`${d}: 저장하지 못했습니다 (${e.code||e})\n`}
     ulog(log)}
-  log+='끝났습니다. 대시보드가 새 자료로 바뀌었습니다.';ulog(log);const last=Object.keys(nd).sort().pop();if(last>= (cur||''))cur=last}
+  const ks=Object.keys(nd).sort();log+=log.includes('저장하지 못했습니다')?'⚠ 일부 날짜를 저장하지 못했습니다. 괄호 안 문구를 알려 주세요.':/새로 \d/.test(log)?'끝났습니다. 대시보드가 새 자료로 바뀌었습니다.':`⚠ 새로 저장한 자료가 없습니다. 이 파일의 자료(${ks[0]} ~ ${ks[ks.length-1]})는 이미 모두 들어 있습니다. 오늘 새로 받은 원본을 올려 주세요.`;ulog(log);const last=Object.keys(nd).sort().pop();if(last>= (cur||''))cur=last}
 
 function vSet(){return `<h1>기준값</h1><p>판정 기준과 배점을 바꾸면 모든 날짜의 점수가 바로 다시 계산됩니다.</p>
   <h2>지표별 기준</h2><div class="scroll"><table class="set"><thead><tr><th>지표</th><th>방향</th><th>좋음 기준</th><th>주의 기준</th><th>배점</th></tr></thead><tbody>
@@ -739,7 +739,7 @@ async function openSB(){
   let me=null;
   for(let tries=0;tries<2&&!me;tries++){
     if(!ses){await form(`<h1>부르미 운행</h1><p>아이디와 비밀번호를 넣어 주세요.</p><form style="display:grid;gap:10px"><label>아이디<input id="lid" autocomplete="username" autocapitalize="none" style="width:100%"></label><label>비밀번호<input type="password" id="lpw" autocomplete="current-password" style="width:100%"></label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="lkeep" style="min-height:auto;width:20px;height:20px"> 로그인 유지 (이 PC에서)</label><button class="pri">로그인</button><p class="warn" hidden></p></form>`,
-      async()=>{const id=$('#lid').value.trim().toLowerCase(),pw=$('#lpw').value;if(!id||!pw)throw{code:'아이디와 비밀번호를 넣어 주세요.'};try{store(await auth('password',{email:id+DOM,password:pw}),$('#lkeep').checked)}catch{throw{code:'아이디 또는 비밀번호가 맞지 않습니다.'}}})}
+      async()=>{const id=$('#lid').value.trim().toLowerCase(),pw=$('#lpw').value;if(!id||!pw)throw{code:'아이디와 비밀번호를 넣어 주세요.'};try{store(await auth('password',{email:id+DOM,password:pw}),$('#lkeep').checked)}catch(e){throw{code:e instanceof TypeError?'저장소 서버에 연결할 수 없습니다. 인터넷 연결이나 회사망 차단을 확인해 주세요.':'아이디 또는 비밀번호가 맞지 않습니다.'}}})}
     $('#app').innerHTML='<p class="empty">자료를 불러오는 중입니다…</p>';
     try{const r=await api('/rest/v1/profiles?select=login,role,must_change&user_id=eq.'+uid());me=r[0]||null;if(!me){clear();$('#app').innerHTML='';}}catch(e){clear()}
   }
