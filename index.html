@@ -381,15 +381,27 @@ function afterUpload(){
   document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{const d=b.dataset.del;$('#confirm').innerHTML=`<div class="warn">${d} 자료 ${metrics(d).req}건을 지울까요? 되돌릴 수 없습니다. <button id="yes" class="mini">지우기</button> <button id="no" class="mini">취소</button></div>`;
     $('#no').onclick=()=>$('#confirm').innerHTML='';$('#yes').onclick=async()=>{for(const p of PARTS[d]||[])await db.doc('days/'+p).delete();$('#confirm').innerHTML=`<div class="okb">${d} 자료를 지웠습니다.</div>`}}))}
 const ulog=t=>{const el=$('#ulog');if(el){el.innerHTML=`<div class="log">${esc(t)}</div>`}};
+const hnorm=v=>String(v??'').replace(/\s+/g,'');
+function findHdr(wb,fname){for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
+  const hi=aoa.slice(0,40).findIndex(r=>{const c=r.map(hnorm);return c.includes('요청시간')&&c.includes('상태')});if(hi>=0){const a=aoa.slice(hi);a[0]=a[0].map(hnorm);return{name:fname+' / '+n,aoa:a}}}return null}
 async function handleFiles(files){
   if(!window.XLSX){ulog('엑셀 읽기 도구를 불러오지 못했습니다. 잠시 후 다시 시도하세요.');return}
   let xlog='';const out=[];for(const fl of files){ulog(`${fl.name} 읽는 중… (${(fl.size/1048576).toFixed(1)}MB)`);
     try{const buf=await fl.arrayBuffer();const names=XLSX.read(buf,{type:'array',bookSheets:true}).SheetNames.filter(n=>!/로우계산|노선표|주차표/.test(n));
       const wb=XLSX.read(buf,{type:'array',cellDates:true,sheets:names});
       const X=parseExtra(wb);if(X.n){ulog(`${fl.name}: 주간회의 파일의 기록·기준표를 저장하는 중…`);try{xlog+=await saveExtra(X)}catch(e){xlog+=`기록 저장 실패 (${e.code||e})\n`}}
-      let best=null;for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});const hi=aoa.slice(0,5).findIndex(r=>r.includes('요청시간')&&r.includes('상태'));if(hi>=0){best={name:fl.name+' / '+n,aoa:aoa.slice(hi)};break}}
-      if(!best){if(X.n)continue;ulog(`${fl.name}: ‘요청시간’, ‘상태’ 머리글이 있는 시트를 찾지 못했습니다.`);return}out.push(best)}catch(e){ulog(`${fl.name}: 파일을 읽지 못했습니다.`);return}}
+      let best=findHdr(wb,fl.name);
+      if(!best){const u=new Uint8Array(buf);if(!((u[0]===0xD0&&u[1]===0xCF)||(u[0]===0x50&&u[1]===0x4B)))best=htmlTable(u,fl.name)}
+      if(!best){const u=new Uint8Array(buf);const bin=(u[0]===0xD0&&u[1]===0xCF)||(u[0]===0x50&&u[1]===0x4B);
+        if(!bin)for(const enc of['utf-8','euc-kr']){try{const t=new TextDecoder(enc).decode(u);if(enc==='utf-8'&&t.includes('\ufffd'))continue;best=findHdr(XLSX.read(t,{type:'string',cellDates:true}),fl.name);if(best)break}catch{}}}
+      if(!best){if(X.n)continue;let first='';for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''});const r=aoa.find(r=>r.filter(String).length>=3);if(r){first=r.filter(String).slice(0,8).join(' | ');break}}
+        ulog(`${fl.name}: ‘요청시간’, ‘상태’ 머리글이 있는 시트를 찾지 못했습니다.${first?`\n파일의 첫 줄: ${first}\n이 문구를 그대로 알려 주시면 맞춰 고치겠습니다.`:''}`);return}out.push(best)}catch(e){ulog(`${fl.name}: 파일을 읽지 못했습니다.`);return}}
   if(out.length)ingest(out,xlog);else if(xlog)ulog(xlog+'끝났습니다.')}
+function htmlTable(u,fname){for(const enc of['utf-8','euc-kr']){let t;try{t=new TextDecoder(enc).decode(u)}catch{continue}
+    if(enc==='utf-8'&&t.includes('\ufffd'))continue;if(!/<table/i.test(t))return null;
+    const doc=new DOMParser().parseFromString(t,'text/html');const aoa=[...doc.querySelectorAll('tr')].map(tr=>[...tr.cells].map(c=>c.textContent.trim()));
+    const hi=aoa.slice(0,40).findIndex(r=>{const c=r.map(hnorm);return c.includes('요청시간')&&c.includes('상태')});
+    if(hi>=0){const a=aoa.slice(hi);a[0]=a[0].map(hnorm);return{name:fname,aoa:a}}}return null}
 function parseExtra(wb){
   const X={days:{},weeks:{},stops:{},hol:{},veh:null,n:0};
   const aoaOf=n=>n&&wb.Sheets[n]?XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}):null;
@@ -434,7 +446,7 @@ async function ingest(sets,pre=''){
   if(!db||!loaded){ulog('아직 저장소에 연결되지 않았습니다. 잠시 후 다시 시도하세요.');return}
   const H=['전화번호','배차차량','상태','승차지 정류장명','승차지 승차시간','하차지 정류장명','하차지 정류시간','탑승인원 총계','요청시간','서비스평가점수(점)'],POS=[0,1,2,3,5,6,8,9,13,19];
   const nd={};let bad=0,total=0;const hc=new Map();
-  for(const s of sets){let a=s.aoa,ix=POS;const hi=a[0]?.indexOf?.('요청시간');if(hi>=0){ix=H.map((h,i)=>{const j=a[0].indexOf(h);return j>=0?j:POS[i]});a=a.slice(1)}
+  for(const s of sets){let a=s.aoa,ix=POS;const h0=(a[0]||[]).map?.(hnorm)||[];if(h0.includes('요청시간')){ix=H.map((h,i)=>{const j=h0.indexOf(hnorm(h));return j>=0?j:POS[i]});a=a.slice(1)}
     for(const r of a){const rq=normDT(r[ix[8]]);if(!rq){if(String(r[ix[2]]||'').trim())bad++;continue}total++;
       const ph=String(r[ix[0]]??'');let k=hc.get(ph);if(!k){k=await hash(ph);hc.set(ph,k)}
       const rd=normDT(r[ix[4]]),dp=normDT(r[ix[6]]);const ev=String(r[ix[9]]||'').trim();
