@@ -3611,12 +3611,21 @@ function afterShare(){if(!SB||!db?.rpc)return;
   document.querySelectorAll('[data-qs]').forEach(b=>b.onclick=()=>{S.shnew=b.dataset.qs;render();scrollTo(0,0)});
   document.querySelectorAll('[data-qd]').forEach(b=>b.onclick=()=>{const svg=qrSvg(shareURL(b.dataset.qd),10),img=new Image(),u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));img.onload=()=>{const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0);const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='burumi_QR.png';a.click();URL.revokeObjectURL(u)};img.src=u});
   document.querySelectorAll('[data-rv]').forEach(b=>b.onclick=async()=>{if(!confirm('이 링크를 취소할까요? 받은 사람은 더 이상 볼 수 없습니다.'))return;try{await db.rpc('admin_revoke_share',{p_token:b.dataset.rv});if(S.shnew===b.dataset.rv)S.shnew=null;await load()}catch(e){alert('취소하지 못했습니다')}})}
+const ZP=12000;
+const b64e=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const b64d=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+async function zEnc(k,v){const js=JSON.stringify(v);if(js.length<1500||typeof CompressionStream!=='function')return[[k,v]];
+  const z=b64e(new Uint8Array(await new Response(new Blob([js]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()));
+  if(z.length<=ZP)return[[k,{__z:z}]];const o=[];for(let i=0;i*ZP<z.length;i++)o.push([k+'~'+(i+1),{__zp:z.slice(i*ZP,(i+1)*ZP)}]);o.push([k,{__zn:o.length}]);return o}
+async function zDec(z){return JSON.parse(await new Response(new Blob([b64d(z)]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
+async function zFix(m){const parts=new Map();for(const [k,v] of m)if(v&&v.__zp!=null){parts.set(k,v.__zp);m.delete(k)}
+  for(const [k,v] of [...m]){if(!v||typeof v!=='object')continue;try{if(v.__z!=null)m.set(k,await zDec(v.__z));else if(v.__zn!=null){let z='';for(let i=1;i<=v.__zn;i++){const p=parts.get(k+'~'+i);if(p==null)throw 0;z+=p}m.set(k,await zDec(z))}}catch{m.delete(k)}}return m}
 async function openShare(tok){const [U,K]=SB,H={apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'};
   const call=async(pre,off)=>{const r=await fetch(U+'/rest/v1/rpc/share_docs',{method:'POST',headers:H,body:JSON.stringify({p_token:tok,p_pre:pre,p_off:off,p_lim:500})});if(!r.ok){let m=r.status;try{const j=await r.json();m=j.message||m}catch{}throw{code:m}}return r.json()};
-  const all=new Map();for(let o=0;;o+=500){const r=await call(null,o);for(const x of r)all.set(x.key,x.val);if(r.length<500)break}
+  const all=new Map();for(let o=0;;o+=500){const r=await call(null,o);for(const x of r)all.set(x.key,x.val);if(r.length<500)break}await zFix(all);
   const colSnap=c=>({metadata:{fromCache:false},docs:[...all].filter(([k])=>k.startsWith(c+'/')&&!k.slice(c.length+1).includes('/')).map(([k,v])=>({id:k.slice(c.length+1),data:()=>v}))});
   const ro=async()=>{throw{code:'보기 전용입니다'}};
-  const fetchPre=async pre=>{const o=[];for(let i=0;;i+=500){const r=await call(pre,i);for(const x of r)o.push([x.key,x.val]);if(r.length<500)break}return o};
+  const fetchPre=async pre=>{const m=new Map();for(let i=0;;i+=500){const r=await call(pre,i);for(const x of r)m.set(x.key,x.val);if(r.length<500)break}return[...(await zFix(m))]};
   return{remote:true,share:true,me:{login:'공유 보기',role:'viewer'},all,put:ro,fetchPre,
     collection:c=>({onSnapshot:f=>setTimeout(()=>f(colSnap(c)),0)}),
     doc:p=>({onSnapshot:f=>setTimeout(()=>f({exists:all.has(p),data:()=>all.get(p)}),0),set:ro,delete:ro})}}
@@ -3682,15 +3691,18 @@ async function openSB(){
   if(me.must_change){await form(`<h1>새 비밀번호 정하기</h1><p>처음 로그인했습니다. 본인만 아는 새 비밀번호로 바꿔 주세요.</p><form style="display:grid;gap:10px"><label>새 비밀번호 (6자 이상)<input type="password" id="np1" autocomplete="new-password" style="width:100%"></label><label>한 번 더<input type="password" id="np2" autocomplete="new-password" style="width:100%"></label><button class="pri">바꾸고 들어가기</button><p class="warn" hidden></p></form>`,
     async()=>{const a=$('#np1').value,b=$('#np2').value;if(a.length<6)throw{code:'6자 이상으로 넣어 주세요.'};if(a!==b)throw{code:'두 번 넣은 비밀번호가 다릅니다.'};await api('/rest/v1/rpc/change_my_password',{method:'POST',body:JSON.stringify({p_password:a})})});
     $('#app').innerHTML='<p class="empty">자료를 불러오는 중입니다…</p>'}
-  const all=new Map();for(let o=0;;o+=500){const r=await api(`/rest/v1/docs?select=key,val&order=key&limit=500&offset=${o}&key=not.like.drv%2F*`);for(const x of r)all.set(x.key,x.val);if(r.length<500)break}
+  const all=new Map();for(let o=0;;o+=500){const r=await api(`/rest/v1/docs?select=key,val&order=key&limit=500&offset=${o}&key=not.like.drv%2F*`);for(const x of r)all.set(x.key,x.val);if(r.length<500)break}await zFix(all);
   const subs=[];const fire=()=>subs.forEach(s=>s());
   const colSnap=c=>({metadata:{fromCache:false},docs:[...all].filter(([k])=>k.startsWith(c+'/')&&!k.slice(c.length+1).includes('/')).map(([k,v])=>({id:k.slice(c.length+1),data:()=>v}))});
   async function put(es){const up=es.filter(([,v])=>v!==undefined),del=es.filter(([,v])=>v===undefined).map(([k])=>k);
-    let batch=[],size=0;const flush=async()=>{if(!batch.length)return;await api('/rest/v1/docs',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(batch)});batch=[];size=0};
-    for(const [k,v] of up){const n=JSON.stringify(v).length;if(size+n>800000)await flush();batch.push({key:k,val:v,updated_at:new Date().toISOString()});size+=n}await flush();
+    let batch=[],size=0;const send=async b=>{for(let t=0;;t++){try{return await api('/rest/v1/docs',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(b)})}catch(e){if(!(e instanceof TypeError)||t>=2)throw(e instanceof TypeError?{code:'서버로 보내지 못했습니다 (회사망이 막았거나 인터넷이 끊김)'}:e);await new Promise(r=>setTimeout(r,1500*(t+1)))}}};
+    const flush=async()=>{if(!batch.length)return;const b=batch;batch=[];size=0;await send(b)};
+    const rows=[];for(const [k,v] of up)rows.push(...await zEnc(k,v));
+    for(const [k,v] of rows){const n=JSON.stringify(v).length+k.length+60;if(batch.length&&size+n>16000)await flush();batch.push({key:k,val:v,updated_at:new Date().toISOString()});size+=n}await flush();
     for(let i=0;i<del.length;i+=50)await api('/rest/v1/docs?key=in.('+del.slice(i,i+50).map(k=>'"'+encodeURIComponent(k)+'"').join(',')+')',{method:'DELETE'});
+    for(let i=0;i<del.length;i+=20)await api('/rest/v1/docs?or=('+del.slice(i,i+20).map(k=>'key.like.'+encodeURIComponent('"'+k+'~*"')).join(',')+')',{method:'DELETE'});
     for(const [k,v] of es)v===undefined?all.delete(k):all.set(k,v);fire()}
-  const fetchPre=async pre=>{const o=[];for(let i=0;;i+=200){const r=await api(`/rest/v1/docs?select=key,val&order=key&limit=200&offset=${i}&key=like.${encodeURIComponent(pre)}*`);for(const x of r)o.push([x.key,x.val]);if(r.length<200)break}return o};
+  const fetchPre=async pre=>{const m=new Map();for(let i=0;;i+=200){const r=await api(`/rest/v1/docs?select=key,val&order=key&limit=200&offset=${i}&key=like.${encodeURIComponent(pre)}*`);for(const x of r)m.set(x.key,x.val);if(r.length<200)break}return[...(await zFix(m))]};
   return{remote:true,me,all,put,fetchPre,rpc:(n,a)=>api('/rest/v1/rpc/'+n,{method:'POST',body:JSON.stringify(a)}),
     logout:async()=>{try{await fetch(U+'/auth/v1/logout',{method:'POST',headers:H(ses?.at)})}catch{}clear();location.hash='';location.reload()},
     collection:c=>({onSnapshot:f=>{const s=()=>f(colSnap(c));subs.push(s);setTimeout(s,0)}}),
