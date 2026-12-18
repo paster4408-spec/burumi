@@ -356,7 +356,7 @@ function afterHist(){if(!cur)return;const L=[];for(let i=-27;i<=0;i++)L.push(add
 
 function vUpload(){
   const all=days();const gaps=[];if(all.length)for(let x=all[0];x<=all[all.length-1];x=add(x,1))if(!hasD(x)&&ds(x).getDay()%6!==0)gaps.push(x);
-  return `<h1>자료 올리기</h1><div class="okb"><b>매일 그날 배차요청 원본 엑셀과 차량이동경로 파일(호차별 6개)을 올리면 됩니다.</b> 여러 파일을 한꺼번에 골라도 됩니다. 주간·월간·주간회의 숫자는 쌓인 일일 자료로 자동 계산됩니다.</div>
+  return `<h1>자료 올리기</h1><div class="okb"><b>매일 그날 배차요청 원본 엑셀, 차량이동경로 파일(호차별 6개), 근무표 엑셀을 올리면 됩니다.</b> 여러 파일을 한꺼번에 골라도 됩니다. 주간·월간·주간회의 숫자는 쌓인 일일 자료로 자동 계산됩니다.</div>
 <p class="note">겹쳐 올려도 한 번만 저장됩니다. 일일점검 엑셀·주간회의 엑셀을 올려도 읽습니다(주간회의 엑셀은 과거 기록·기준표까지 가져옴). 공휴일·패밀리데이는 ‘기준값’에서 넣어 주세요.</p>
   <div class="drop" id="drop"><p style="margin:0 0 12px"><b>엑셀 파일을 여기로 끌어다 놓거나</b></p><button class="pri" id="pick">파일 고르기</button><input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
    <p class="note" style="margin:12px 0 0">전화번호는 저장하기 전에 알아볼 수 없는 코드로 바뀝니다. 원래 번호는 저장되지 않습니다.</p></div>
@@ -406,6 +406,7 @@ async function handleFiles(files){
       const names=XLSX.read(buf,{type:'array',bookSheets:true}).SheetNames.filter(n=>!/로우계산|노선표|주차표/.test(n));
       const wb=XLSX.read(buf,{type:'array',cellDates:true,sheets:names});
       const X=parseExtra(wb);if(X.n){ulog(`${fl.name}: 주간회의 파일의 기록·기준표를 저장하는 중…`);try{xlog+=await saveExtra(X)}catch(e){xlog+=`기록 저장 실패 (${e.code||e})\n`}}
+      const SL=parseSchedWb(wb);if(SL.length){ulog(`${fl.name}: 근무표 ${SL.length}일 저장하는 중…`);try{xlog+=await saveScheds(SL)}catch(e){xlog+=`근무표 저장 실패 (${e.code||e})\n`}continue}
       let best=findHdr(wb,fl.name);
       if(!best){const u=new Uint8Array(buf);if(!((u[0]===0xD0&&u[1]===0xCF)||(u[0]===0x50&&u[1]===0x4B)))best=htmlTable(u,fl.name)}
       if(!best){const u=new Uint8Array(buf);const bin=(u[0]===0xD0&&u[1]===0xCF)||(u[0]===0x50&&u[1]===0x4B);
@@ -859,7 +860,8 @@ function vDriver(){if(!DD().length)return noRoute();const bar=dBar();if(needDrv(
   return bar+head+`<h2>확인할 점</h2>${chk.length?`<ul>${chk.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="okb">✔ 근무표와 다르게 쉬거나 멈춘 기사님이 없습니다.</div>'}
   <h2>기사별 정리</h2><div class="scroll"><table><thead><tr><th>기사</th><th>호차</th><th>출근</th><th>퇴근</th><th class="n">근무 예정</th><th class="n">실제 배차 가능</th><th class="n">지킨 비율</th><th>평가</th><th class="n">늦게 시작</th><th class="n">일찍 끝냄</th><th class="n">근무 중 휴식</th><th class="n">신호 없음</th><th class="n">이동시간</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">운행 완료</th><th class="n">비상대기 초과</th><th>운전 습관</th></tr></thead><tbody>
   ${D.map(o=>`<tr><td><b>${esc(o.nm)}</b></td><td>${o.cars.map(esc).join(', ')}</td><td>${mm(o.inT)}</td><td>${mm(o.outT)}</td><td class="n">${dur(o.sched)}</td><td class="n">${dur(o.on)}</td><td class="n"><b>${pct(o.fid,0)}</b></td><td><span class="chip ${jc(o.j)}">${o.j}</span></td><td class="n">${o.late?o.late+'분':'-'}</td><td class="n">${o.early?o.early+'분':'-'}</td><td class="n">${o.rest?dur(o.rest):'-'}</td><td class="n">${o.x?dur(o.x):'-'}</td><td class="n">${dur(o.mv/60)}</td><td class="n">${km1(o.dm)}km</td><td class="n">${num(o.A)}</td><td class="n">${DAYS[dcur]?num(o.done):'-'}</td><td class="n">${o.bN?(o.bE+o.bL?`${o.bE+o.bL}분`:'0분'):'-'}</td><td><a href="#style"><span class="chip ${scl(o.sty.j)}">${o.sty.j}</span></a></td></tr>`).join('')}</tbody></table></div>
-  ${k.off.length?`<p><b>연차·휴무:</b> ${k.off.map(esc).join(', ')}</p>`:''}
+  ${k.off.length?`<p><b>연차·휴무:</b> ${k.off.map(esc).join(', ')}</p>`:''}${SCH[dcur]?.absent?.length?`<p><b>근무표에 출근 표시 없음:</b> ${SCH[dcur].absent.map(n=>esc(n)+(SCH[dcur].notes?.[n]?` <span class="note">(${esc(SCH[dcur].notes[n])})</span>`:'')).join(', ')}</p>`:''}
+  ${Object.keys(SCH[dcur]?.notes||{}).length?`<h2>근무표 특이사항</h2><div class="scroll"><table><tbody>${Object.entries(SCH[dcur].notes).map(([n,t])=>`<tr><td><b>${esc(n)}</b></td><td>${esc(t)}</td></tr>`).join('')}</tbody></table></div>`:''}
   <p class="note">출근·퇴근 = 근무표 시간 안에서 처음·마지막으로 ‘배차 가능’이었던 시각. 지킨 비율 = 근무표 시간 중 ‘배차 가능’이었던 비율 (${C.good}% 이상 좋음, ${C.ok}% 이상 보통). 근무 중 휴식 = 근무시간 안에 앱을 휴식·식사로 바꿔 둔 시간. 신호 없음 = 근무시간인데 앱·단말기 신호가 없던 시간. 운행 완료는 그날 배차요청 원본을 올렸을 때만 나옵니다.</p>
   <h2>비상대기(쉬는 시간) 지킴</h2>${k.brk.length?`<div class="scroll"><table><thead><tr><th>호차</th><th>기사</th><th>예정</th><th>실제로 쉰 때</th><th class="n">쉰 시간</th><th class="n">일찍 쉼</th><th class="n">늦게 복귀</th><th>판정</th></tr></thead><tbody>
   ${k.brk.map(b=>{const ov=b.early+b.late,j=b.rs==null?'안 쉼':ov<=5?'좋음':ov<=15?'보통':'주의';return `<tr><td>${esc(b.car)}</td><td>${esc(b.nm||'-')}</td><td>${mm(b.s)}~${mm(b.e)} (${b.e-b.s}분)</td><td>${b.rs==null?'계속 배차 가능':`${mm(b.rs)}~${mm(b.re)}`}</td><td class="n">${b.rs==null?'-':b.used+'분'}</td><td class="n">${b.early?b.early+'분':'-'}</td><td class="n">${b.late?b.late+'분':'-'}</td><td><span class="chip ${j==='좋음'||j==='안 쉼'?'gA':j==='보통'?'gC':'gD'}">${j}</span></td></tr>`}).join('')}</tbody></table></div>
@@ -890,7 +892,7 @@ function vSched(){
   if(!S.sd)S.sd=dcur||DD().pop()||dstr(new Date());const d=S.sd,sc=S.sdraft?.d===d?S.sdraft:{d,cars:structuredClone(SCH[d]?.cars||{}),main:{...(SCH[d]?.main||{})},off:[...(SCH[d]?.off||[])]};S.sdraft=sc;
   const cars=schCars(),ro=VIEW;const prev=Object.keys(SCH).filter(x=>x<d).sort().pop();
   return `<h1>근무표</h1><div class="bar"><label>날짜 <input type="date" id="sdate" value="${d}"></label><span class="note">${SCH[d]?'저장된 근무표가 있습니다':'아직 저장된 근무표가 없습니다'}</span>${ro?'':`<span class="sp"></span>${prev?`<button id="scopy">${md(prev)}(${wd(prev)}) 근무표 불러오기</button>`:''}`}</div>
-  ${ro?'':`<p class="note">한 줄에 한 구간씩 넣습니다. 쉬는 구간은 기사 칸에 <b>비상대기</b>라고 쓰거나 ‘대기’ 단추를 누르세요. 중간에 들어가는 기사님은 그 시간만 따로 줄을 넣으면 됩니다. 시간은 07:00 또는 0700처럼 씁니다.</p>`}
+  ${ro?'':`<div class="okb"><b>근무표 엑셀을 그대로 올려도 됩니다.</b> 관리 → 자료 올리기에 근무표 엑셀을 올리면 시트마다(날짜마다) 자동으로 들어갑니다. 아래에서는 고칠 것만 고치면 됩니다.</div><p class="note">한 줄에 한 구간씩 넣습니다. 쉬는 구간은 기사 칸에 <b>비상대기</b>라고 쓰거나 ‘대기’ 단추를 누르세요. 중간에 들어가는 기사님은 그 시간만 따로 줄을 넣으면 됩니다. 시간은 07:00 또는 0700처럼 씁니다.</p>`}
   <div class="schg">${cars.map(c=>{const L=(sc.cars[c]||[]).slice().sort((a,b)=>a[1]-b[1]);return `<div class="card"><h3 style="margin:0 0 6px">${esc(c)} ${ro?(sc.main[c]?'· '+esc(sc.main[c]):''):`<input data-main="${esc(c)}" value="${esc(sc.main[c]||'')}" placeholder="주 담당 기사" style="width:120px">`}</h3>
     <table class="sch"><tbody>${L.map((x,i)=>ro?`<tr><td>${mm(x[1])}~${mm(x[2])}</td><td>${x[0]===BRK?'<span class="note">비상대기</span>':esc(x[0])}</td></tr>`:`<tr data-c="${esc(c)}" data-i="${i}"><td><input class="ts" value="${mm(x[1])}" aria-label="시작"></td><td>~</td><td><input class="te" value="${mm(x[2])}" aria-label="끝"></td><td><input class="tn" value="${esc(x[0])}" list="dnames" aria-label="기사"></td><td><button class="mini" data-x>×</button></td></tr>`).join('')}</tbody></table>
     ${ro?'':`<div class="bar" style="margin-top:6px"><button class="mini" data-add="${esc(c)}">+ 운행</button><button class="mini" data-brk="${esc(c)}">+ 대기</button></div>`}</div>`}).join('')}</div>
@@ -1075,6 +1077,40 @@ function afterPlaces(){document.querySelectorAll('[data-pr]').forEach(b=>b.addEv
     document.querySelectorAll('[data-pn]').forEach(i=>{const c=cl[+i.dataset.pn],v=i.value.trim();if(!c)return;if(c.pid>=0){if(v)P[c.pid].n=v;else P[c.pid]=null}else if(v)P.push({la:c.la,lo:c.lo,n:v})});
     try{const L=P.filter(Boolean);await db.doc('place/main').set({v:L});PLACE=L;$('#pst').textContent='저장했습니다.';render()}catch(e){$('#pst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}})}
 
+// ---------- 근무표 엑셀 읽기 ----------
+function parseSchedWb(wb){const out=[];
+  for(const n of wb.SheetNames){const ws=wb.Sheets[n];const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});if(!a.length)continue;
+    const title=a.slice(0,3).flat().join(' ');if(!/근무표/.test(title))continue;
+    let dm=title.match(/(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/)||n.match(/(\d{2,4})[.\-](\d{1,2})[.\-](\d{1,2})/);if(!dm)continue;
+    const y=dm[1].length===2?'20'+dm[1]:dm[1],d=`${y}-${dm[2].padStart(2,'0')}-${dm[3].padStart(2,'0')}`;
+    const hi=a.findIndex(r=>hnorm(r[0]).includes('시간/배정')||hnorm(r[0]).includes('시간배정'));if(hi<0)continue;
+    const cols={},main={};a[hi].forEach((v,c)=>{const m=String(v).replace(/\s+/g,' ').trim().match(/^(.*?)[\s\-_]*(\d+)\s*호차$/);if(c>0&&m){const car=m[2]+'호차';cols[c]=car;if(m[1].trim())main[car]=m[1].trim()}});
+    const rowT=[];let end=hi+1;for(let r=hi+1;r<a.length;r++){const m=String(a[r][0]).match(/(\d{1,2}):(\d{2})\s*[~\-]\s*(\d{1,2}):(\d{2})/);if(!m)break;rowT[r]=[+m[1]*60+ +m[2],+m[3]*60+ +m[4]];end=r}
+    const mg=(ws['!merges']||[]);const span=(r,c)=>{const g=mg.find(g=>g.s.r===r&&g.s.c===c);return g?g.e.r:r};
+    const tp=x=>{const m=String(x).trim().match(/^(\d{1,2}):?(\d{2})$/);return m&&+m[1]<25&&+m[2]<60?+m[1]*60+ +m[2]:null};
+    const cars={};let fix=0;
+    for(const c in cols){const car=cols[c];for(let r=hi+1;r<=end;r++){const v=String(a[r][c]||'').trim();if(!v)continue;
+      const L=v.split(/\n+/).map(x=>x.trim()).filter(Boolean);const tl=L.find(x=>/\d{1,2}:?\d{2}\s*[~\-]/.test(x))||'';const nm=(L.find(x=>x!==tl)||'').replace(/\s+/g,'');
+      const tm=tl.split(/[~\-]/).map(x=>x.trim());let s=tp(tm[0]),e=tp(tm[1]||'');const rs=rowT[r]?.[0],re=rowT[span(r,+c)]?.[1];
+      if(s==null)s=rs;if(e==null||e<=s){e=re;fix++}if(s==null||e==null||e<=s)continue;
+      (cars[car]??=[]).push([/대기/.test(nm)?BRK:(nm||main[car]||''),s,e])}}
+    const bi=a.findIndex((r,i)=>i>end&&hnorm(r[0])==='근무'&&hnorm(r[1])==='호차');const att=[],notes={},absent=[];
+    if(bi>=0){const h=a[bi].map(hnorm),ci=k=>h.findIndex(x=>x===k),cN=ci('특이사항'),cA=ci('출근'),cE=ci('추가근무');
+      for(let r=bi+1;r<a.length;r++){const nm=String(a[r][0]||'').replace(/\s+/g,'');if(!nm)continue;const nt=[cE>=0&&a[r][cE]?'추가근무 '+a[r][cE]:'',cN>=0?String(a[r][cN]||'').trim():''].filter(Boolean).join(' · ');if(nt)notes[nm]=nt;
+        if(cA>=0&&/o|○|◯|O/i.test(String(a[r][cA])))att.push(nm);else absent.push(nm)}}
+    const off=absent.filter(n=>/연차|휴가|병가|휴무|반차/.test(notes[n]||''));
+    out.push({d,cars,main,off,att,absent,notes,fix,src:'excel'})}
+  return out}
+async function saveScheds(L){let log='';const ds2=[];
+  for(const x of L){const old=SCH[x.d];const v={d:x.d,cars:x.cars,main:x.main,off:x.off,att:x.att,absent:x.absent,notes:x.notes,src:'excel',up:Date.now()};
+    const same=old&&JSON.stringify([old.cars,old.main,old.off||[],old.notes||{}])===JSON.stringify([v.cars,v.main,v.off,v.notes]);
+    if(same){log+=`${md(x.d)}(${wd(x.d)}) 근무표: 이미 같은 내용이 있습니다\n`;continue}
+    await db.doc('sch/'+x.d).set(v);SCH[x.d]=v;ds2.push(x.d);
+    const nb=Object.values(x.cars).reduce((s,b)=>s+b.length,0);log+=`${md(x.d)}(${wd(x.d)}) 근무표 ${old?'바꿈':'저장'}: ${Object.keys(x.cars).length}대 · ${nb}구간${x.fix?` (시간이 잘못 적힌 ${x.fix}칸은 칸 위치로 시간을 맞춤)`:''}${x.absent.length?` · 출근 표시 없음: ${x.absent.map(n=>n+(x.notes[n]?`(${x.notes[n]})`:'')).join(', ')}`:''}\n`}
+  for(const d of ds2)if(DRS[d]||DRV[d])await saveDrs(d);
+  if(ds2.length){dcur=ds2[ds2.length-1];S.sdraft=null}
+  return log}
+
 const V={style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,()=>{}],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,()=>{}],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
 const G=[['home','홈',[['home','전체 대시보드'],['todo','할 일']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['style','운전 습관'],['places','머문 장소'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],...(SB?[['accounts','계정 관리']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
 S.ros=[];
@@ -1091,7 +1127,7 @@ function render(){
   S.ros.forEach(r=>r.disconnect());S.ros=[];
   for(const k in MC)delete MC[k];for(const k in WC)delete WC[k];buildFinal();
   const keepLog=$('#ulog')?.innerHTML;
-  $('#app').innerHTML=V[v][0]();V[v][1]();bindDate();
+  $('#app').innerHTML=V[v][0]();V[v][1]();bindDate();dBind();
   if(v==='upload'&&keepLog)$('#ulog').innerHTML=keepLog;
   S.view=v;S.cur=cur;
 }
