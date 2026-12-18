@@ -2746,7 +2746,7 @@ function drmName(u){const s=new TextDecoder('latin1').decode(u.slice(0,4096));co
 async function handleFiles(files){
   if(!window.XLSX){ulog('엑셀 읽기 도구를 불러오지 못했습니다. 잠시 후 다시 시도하세요.');return}
   let xlog='';const out=[],rq=[];for(const fl of files){ulog(`${fl.name} 읽는 중… (${(fl.size/1048576).toFixed(1)}MB)`);
-    try{const buf=await fl.arrayBuffer();{const dn=drmName(new Uint8Array(buf));if(dn){ulog(`⚠ ${fl.name}: 회사 보안(DRM)이 걸린 파일이라 사이트가 읽을 수 없습니다.\n→ 아래 ‘복사해서 붙여넣기’로 넣어 주세요. (엑셀에서 열고 Ctrl + A, Ctrl + C → 회색 칸에 Ctrl + V)`);return}}if(isRoute(new Uint8Array(buf))){ulog(`${fl.name}: 차량 경로 읽는 중…`);const rs=parseRoute(new TextDecoder('utf-8').decode(buf));if(!rs.length){ulog(`${fl.name}: 차량 경로를 읽지 못했습니다.`);return}const fc=fl.name.match(/(\d+)\s*호차/);if(fc&&rs.some(r=>r.car!==fc[1]+'호차')){ulog(`⚠ ${fl.name}: 파일 이름은 ${fc[1]}호차인데 안의 자료는 ${rs.map(r=>r.car).join(',')}입니다. 파일을 확인해 주세요. 저장하지 않았습니다.`);return}rq.push(...rs);continue}
+    try{const buf=await fl.arrayBuffer();{const dn=drmName(new Uint8Array(buf));if(dn){ulog(`⚠ ${fl.name}: 회사 보안(DRM)이 걸린 파일이라 사이트가 읽을 수 없습니다.\n→ 아래 ‘복사해서 붙여넣기’로 넣어 주세요. (엑셀에서 열고 Ctrl + A, Ctrl + C → 회색 칸에 Ctrl + V)`);return}}if(isRoute(new Uint8Array(buf))){ulog(`${fl.name}: 차량 경로 읽는 중…`);const rs=parseRoute(new TextDecoder('utf-8').decode(buf));if(!rs.length){const tx=new TextDecoder('utf-8').decode(buf).replace(/<style[\s\S]*?<\/style>/gi,'');const rr=tx.split(/<tr[^>]*>/i).map(r=>[...r.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m=>m[1].replace(/<[^>]+>/g,'').trim())).filter(r=>r.length>3).slice(0,2).map(r=>r.slice(0,7).join(' | ')).join('\n');ulog(`${fl.name}: 차량 경로를 읽지 못했습니다.${rr?`\n읽은 첫 줄:\n${rr}\n이 문구를 그대로 알려 주시면 맞춰 고치겠습니다.`:''}`);return}const fc=fl.name.match(/(\d+)\s*호차/);if(fc&&rs.some(r=>r.car!==fc[1]+'호차')){ulog(`⚠ ${fl.name}: 파일 이름은 ${fc[1]}호차인데 안의 자료는 ${rs.map(r=>r.car).join(',')}입니다. 파일을 확인해 주세요. 저장하지 않았습니다.`);return}rq.push(...rs);continue}
       const names=XLSX.read(buf,{type:'array',bookSheets:true}).SheetNames.filter(n=>!/로우계산|노선표|주차표/.test(n));
       const wb=XLSX.read(buf,{type:'array',cellDates:true,sheets:names});
       const X=parseExtra(wb);if(X.n){ulog(`${fl.name}: 주간회의 파일의 기록·기준표를 저장하는 중…`);try{xlog+=await saveExtra(X)}catch(e){xlog+=`기록 저장 실패 (${e.code||e})\n`}}
@@ -2795,8 +2795,12 @@ async function saveExtra(X){let log='';
 function normDT(v){if(v==null||v===''||v==='-')return null;
   if(v instanceof Date&&!isNaN(v)){const t=new Date(v.getTime()+500);return{d:dstr(t),s:t.getHours()*3600+t.getMinutes()*60+t.getSeconds()}}
   if(typeof v==='number'){const ms=Math.round((v-25569)*86400)*1000,t=new Date(ms);return{d:t.toISOString().slice(0,10),s:t.getUTCHours()*3600+t.getUTCMinutes()*60+t.getUTCSeconds()}}
-  const m=String(v).trim().match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);if(!m)return null;
-  return{d:`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`,s:+m[4]*3600+ +m[5]*60+ +(m[6]||0)}}
+  const x=String(v).replace(/\s+/g,' ').trim();let y,mo,da,rest;
+  let m=x.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*[.일]?\s*(?:\([^)]*\))?\s*(.*)$/);
+  if(m){[y,mo,da,rest]=[m[1],m[2],m[3],m[4]]}else{m=x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s*(.*)$/);if(!m)return null;[mo,da,y,rest]=[m[1],m[2],m[3],m[4]]}
+  const pm=/오후|PM|p\.m\./i.test(rest),am=/오전|AM|a\.m\./i.test(rest);const t=rest.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);if(!t)return null;
+  let h=+t[1];if(pm&&h<12)h+=12;if(am&&h===12)h=0;
+  return{d:`${y}-${mo.padStart(2,'0')}-${da.padStart(2,'0')}`,s:h*3600+ +t[2]*60+ +(t[3]||0)}}
 function sha256js(bytes){const K=[],H=[];let n=2,c=0;const fr=x=>(x-Math.floor(x))*4294967296|0;while(c<64){let pr=true;for(let f=2;f*f<=n;f++)if(n%f===0){pr=false;break}if(pr){if(c<8)H[c]=fr(Math.pow(n,1/2));K[c++]=fr(Math.cbrt(n))}n++}
 const l=bytes.length,w=new Uint32Array(((l+9+63)>>6)<<4);for(let i=0;i<l;i++)w[i>>2]|=bytes[i]<<(24-(i%4)*8);w[l>>2]|=0x80<<(24-(l%4)*8);w[w.length-1]=l*8;
 const h=H.slice(),W=new Array(64),r=(x,k)=>(x>>>k)|(x<<(32-k));for(let j=0;j<w.length;j+=16){for(let i=0;i<64;i++){if(i<16)W[i]=w[j+i]|0;else{const a=W[i-15],b=W[i-2];W[i]=(W[i-16]+(r(a,7)^r(a,18)^(a>>>3))+W[i-7]+(r(b,17)^r(b,19)^(b>>>10)))|0}}
