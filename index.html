@@ -2683,7 +2683,11 @@ function vUpload(){
 <p class="note">겹쳐 올려도 한 번만 저장됩니다. 일일점검 엑셀·주간회의 엑셀을 올려도 읽습니다(주간회의 엑셀은 과거 기록·기준표까지 가져옴). 공휴일·패밀리데이는 ‘기준값’에서 넣어 주세요.</p>
   <div class="drop" id="drop"><p style="margin:0 0 12px"><b>엑셀 파일을 여기로 끌어다 놓거나</b></p><button class="pri" id="pick">파일 고르기</button><input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
    <p class="note" style="margin:12px 0 0">전화번호는 저장하기 전에 알아볼 수 없는 코드로 바뀝니다. 원래 번호는 저장되지 않습니다.</p></div>
-  <details style="margin-top:14px"><summary>엑셀에서 복사해 붙여넣기 (파일 대신)</summary><p class="note">원본 표를 머리글(전화번호, 배차차량, 상태 …)까지 같이 복사해 붙여넣으세요.</p><textarea id="paste" rows="6"></textarea><button id="pgo" style="margin-top:8px">붙여넣은 내용 저장</button></details>
+  <div class="card" id="pastebox" style="margin-top:14px"><h3 style="margin-top:0">파일이 안 올라갈 때: 복사해서 붙여넣기</h3>
+   <ol class="note" style="margin:4px 0 10px;padding-left:20px"><li>원본 파일을 엑셀에서 엽니다.</li><li><b>Ctrl + A</b> (전체 선택) → <b>Ctrl + C</b> (복사)</li><li>아래 회색 칸을 한 번 누르고 <b>Ctrl + V</b> (붙여넣기)</li><li>파일마다 2~3을 되풀이한 뒤 <b>저장</b>을 누릅니다. (경로 6개는 6번 붙여넣기)</li></ol>
+   <textarea id="paste" rows="3" placeholder="여기를 누르고 Ctrl + V" style="width:100%;background:#f3f4f6;font-size:14px"></textarea>
+   <div id="plist" style="margin:8px 0;display:flex;flex-wrap:wrap;gap:6px"></div>
+   <button class="pri" id="pgo">붙여넣은 자료 저장</button> <button id="pclr">비우기</button></div>
   <div id="ulog"></div>
   <h2>데이터 점검</h2>${routeCheckHtml()}${!all.length?'<p class="note">아직 자료가 없습니다.</p>':gaps.length?`<div class="warn">⚠ 자료가 비어 있는 평일: ${gaps.map(md).join(', ')} — 그날 원본을 올려 주세요.</div>`:'<div class="okb">✔ 첫날부터 마지막 날까지 비어 있는 평일이 없습니다.</div>'}
   ${VIEW?'':`<h2>원본 보관 기간</h2><p>배차 원본과 차량 경로 원본은 <b>${keepN()}일</b>이 지나면 자료를 올릴 때 자동으로 정리됩니다. 날짜별 요약 숫자·평가·근무표·정비 기록·할 일은 계속 남아 주간·월간 통계에 쓰입니다.</p>
@@ -2715,17 +2719,34 @@ function afterUpload(){
   $('#bfile')?.addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('#bstat').textContent='불러오는 중…';
     try{const j=JSON.parse(await f.text());if(!j.burumi||!j.docs)throw 0;const es=Object.entries(j.docs).filter(([k])=>/^(days|memos|config|hist|ref)\/[^/]+$/.test(k));$('#bstat').textContent=`${es.length}개 묶음을 저장하는 중…`;
       if(db.put)await db.put(es);else for(const [k,v] of es)await db.doc(k).set(v);$('#bstat').textContent=`${es.length}개 묶음을 불러왔습니다.`}catch{$('#bstat').textContent='부르미 백업 파일이 아닙니다.'}});
-  $('#pgo').addEventListener('click',()=>{const t=$('#paste').value;if(!t.trim())return;const aoa=t.split(/\r?\n/).filter(l=>l.trim()).map(l=>l.split('\t'));ingest([{name:'붙여넣기',aoa}])});
+  const PL=[];const pshow=()=>{$('#plist').innerHTML=PL.map((x,i)=>`<span class="chip">${i+1}. ${x.kind}${x.extra?' · '+x.extra:''}</span>`).join('')||'<span class="note">아직 붙여넣은 자료가 없습니다.</span>'};pshow();
+  $('#paste').addEventListener('paste',e=>{e.preventDefault();const cd=e.clipboardData;let h=cd.getData('text/html');const t=cd.getData('text/plain');
+    if(!h||!/<t[dh][\s>]/i.test(h)){if(!t.trim()){ulog('붙여넣은 내용이 비어 있습니다. 엑셀에서 Ctrl + A, Ctrl + C를 한 뒤 다시 붙여넣어 주세요.');return}h=tsvHtml(t)}
+    h=h.replace(/&#x0*d;|&#0*13;/gi,'').replace(/&#x0*a;|&#0*10;/gi,'<br>');
+    const k=pasteKind(h);PL.push({kind:k.kind,extra:k.extra,file:new File([h],`붙여넣기 ${PL.length+1} (${k.kind}${k.extra?' '+k.extra:''}).html`,{type:'text/html'})});$('#paste').value='';pshow();
+    ulog(`붙여넣기 ${PL.length}: ${k.kind}${k.extra?' · '+k.extra:''} 받았습니다. 다른 파일도 붙여넣거나 ‘붙여넣은 자료 저장’을 누르세요.`)});
+  $('#pclr').addEventListener('click',()=>{PL.length=0;pshow();ulog('붙여넣은 자료를 비웠습니다.')});
+  $('#pgo').addEventListener('click',async()=>{if(!PL.length){ulog('먼저 회색 칸에 붙여넣어 주세요.');return}const fs=PL.map(x=>x.file);PL.length=0;pshow();await handleFiles(fs)});
   document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{const d=b.dataset.del;$('#confirm').innerHTML=`<div class="warn">${d} 자료 ${metrics(d).req}건을 지울까요? 되돌릴 수 없습니다. <button id="yes" class="mini">지우기</button> <button id="no" class="mini">취소</button></div>`;
     $('#no').onclick=()=>$('#confirm').innerHTML='';$('#yes').onclick=async()=>{for(const p of PARTS[d]||[])await db.doc('days/'+p).delete();$('#confirm').innerHTML=`<div class="okb">${d} 자료를 지웠습니다.</div>`}}))}
 const ulog=(t,h)=>{const el=$('#ulog');if(el){el.innerHTML=`<div class="log">${h?t:esc(t)}</div>`}};
 const hnorm=v=>String(v??'').replace(/\s+/g,'');
 function findHdr(wb,fname){for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
   const hi=aoa.slice(0,40).findIndex(r=>{const c=r.map(hnorm);return c.includes('요청시간')&&c.includes('상태')});if(hi>=0){const a=aoa.slice(hi);a[0]=a[0].map(hnorm);return{name:fname+' / '+n,aoa:a}}}return null}
+function tsvHtml(t){const rows=[];let row=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch;continue}
+    if(ch==='"'&&c===''){q=true;continue}if(ch==='\t'){row.push(c);c='';continue}
+    if(ch==='\r')continue;if(ch==='\n'){row.push(c);rows.push(row);row=[];c='';continue}c+=ch}
+  if(c!==''||row.length){row.push(c);rows.push(row)}
+  const e=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return '<html><head><meta charset="utf-8"></head><body><table>'+rows.filter(r=>r.some(x=>x.trim())).map(r=>'<tr>'+r.map(x=>'<td>'+e(x)+'</td>').join('')+'</tr>').join('')+'</table></body></html>'}
+function pasteKind(h){const t=h.replace(/<[^>]+>/g,' ');if(/측위\s*시간/.test(t)&&/위도/.test(t)){const m=t.match(/(\d)\s*호차/);return{kind:'운행정보(경로)',extra:m?m[1]+'호차':''}}
+  if(/요청\s*시간/.test(t)&&/상태/.test(t))return{kind:'운행기록(배차요청)',extra:''};if(/근무|호차/.test(t)&&/\d{1,2}:\d{2}\s*[~-]/.test(t))return{kind:'근무표',extra:''};return{kind:'표',extra:''}}
+function drmName(u){const s=new TextDecoder('latin1').decode(u.slice(0,4096));const m=s.match(/FASOO|DRMONE|DRM ?One|SCDSA|MarkAny|Softcamp|SoftCamp|DOCUMENT SAFER|Document Security/i);return m?m[0]:null}
 async function handleFiles(files){
   if(!window.XLSX){ulog('엑셀 읽기 도구를 불러오지 못했습니다. 잠시 후 다시 시도하세요.');return}
   let xlog='';const out=[],rq=[];for(const fl of files){ulog(`${fl.name} 읽는 중… (${(fl.size/1048576).toFixed(1)}MB)`);
-    try{const buf=await fl.arrayBuffer();if(isRoute(new Uint8Array(buf))){ulog(`${fl.name}: 차량 경로 읽는 중…`);const rs=parseRoute(new TextDecoder('utf-8').decode(buf));if(!rs.length){ulog(`${fl.name}: 차량 경로를 읽지 못했습니다.`);return}const fc=fl.name.match(/(\d+)\s*호차/);if(fc&&rs.some(r=>r.car!==fc[1]+'호차')){ulog(`⚠ ${fl.name}: 파일 이름은 ${fc[1]}호차인데 안의 자료는 ${rs.map(r=>r.car).join(',')}입니다. 파일을 확인해 주세요. 저장하지 않았습니다.`);return}rq.push(...rs);continue}
+    try{const buf=await fl.arrayBuffer();{const dn=drmName(new Uint8Array(buf));if(dn){ulog(`⚠ ${fl.name}: 회사 보안(DRM)이 걸린 파일이라 사이트가 읽을 수 없습니다.\n→ 아래 ‘복사해서 붙여넣기’로 넣어 주세요. (엑셀에서 열고 Ctrl + A, Ctrl + C → 회색 칸에 Ctrl + V)`);return}}if(isRoute(new Uint8Array(buf))){ulog(`${fl.name}: 차량 경로 읽는 중…`);const rs=parseRoute(new TextDecoder('utf-8').decode(buf));if(!rs.length){ulog(`${fl.name}: 차량 경로를 읽지 못했습니다.`);return}const fc=fl.name.match(/(\d+)\s*호차/);if(fc&&rs.some(r=>r.car!==fc[1]+'호차')){ulog(`⚠ ${fl.name}: 파일 이름은 ${fc[1]}호차인데 안의 자료는 ${rs.map(r=>r.car).join(',')}입니다. 파일을 확인해 주세요. 저장하지 않았습니다.`);return}rq.push(...rs);continue}
       const names=XLSX.read(buf,{type:'array',bookSheets:true}).SheetNames.filter(n=>!/로우계산|노선표|주차표/.test(n));
       const wb=XLSX.read(buf,{type:'array',cellDates:true,sheets:names});
       const X=parseExtra(wb);if(X.n){ulog(`${fl.name}: 주간회의 파일의 기록·기준표를 저장하는 중…`);try{xlog+=await saveExtra(X)}catch(e){xlog+=`기록 저장 실패 (${e.code||e})\n`}}
@@ -2735,7 +2756,7 @@ async function handleFiles(files){
       if(!best){const u=new Uint8Array(buf);const bin=(u[0]===0xD0&&u[1]===0xCF)||(u[0]===0x50&&u[1]===0x4B);
         if(!bin)for(const enc of['utf-8','euc-kr']){try{const t=new TextDecoder(enc).decode(u);if(enc==='utf-8'&&t.includes('\ufffd'))continue;best=findHdr(XLSX.read(t,{type:'string',cellDates:true}),fl.name);if(best)break}catch{}}}
       if(!best){if(X.n)continue;let first='';for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''});const r=aoa.find(r=>r.filter(String).length>=3);if(r){first=r.filter(String).slice(0,8).join(' | ');break}}
-        ulog(`${fl.name}: ‘요청시간’, ‘상태’ 머리글이 있는 시트를 찾지 못했습니다.${first?`\n파일의 첫 줄: ${first}\n이 문구를 그대로 알려 주시면 맞춰 고치겠습니다.`:''}`);return}out.push(best)}catch(e){ulog(`${fl.name}: 파일을 읽지 못했습니다.`);return}}
+        ulog(`${fl.name}: ‘요청시간’, ‘상태’ 머리글이 있는 시트를 찾지 못했습니다.${first?`\n파일의 첫 줄: ${first}\n이 문구를 그대로 알려 주시면 맞춰 고치겠습니다.`:''}\n→ 회사 PC라면 아래 ‘복사해서 붙여넣기’로 넣어 보세요.`);return}out.push(best)}catch(e){ulog(`${fl.name}: 파일을 읽지 못했습니다.\n→ 회사 PC라면 아래 ‘복사해서 붙여넣기’로 넣어 보세요.`);return}}
   if(rq.length){try{const lg=await saveRoutes(rq);if(out.length)xlog+=lg.replace(/끝났습니다[\s\S]*$/,'');else{ulog(lg,true);return}}catch(e){ulog('차량 경로를 저장하지 못했습니다 ('+(e.code||e)+')');return}}
   if(out.length)ingest(out,xlog);else if(xlog)ulog(xlog+'끝났습니다.')}
 function htmlTable(u,fname){for(const enc of['utf-8','euc-kr']){let t;try{t=new TextDecoder(enc).decode(u)}catch{continue}
@@ -2782,7 +2803,7 @@ const h=H.slice(),W=new Array(64),r=(x,k)=>(x>>>k)|(x<<(32-k));for(let j=0;j<w.l
 let [a,b,cc,d,e,f,g,hh]=h;for(let i=0;i<64;i++){const t1=(hh+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+W[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&cc)^(b&cc)))|0;hh=g;g=f;f=e;e=(d+t1)|0;d=cc;cc=b;b=a;a=(t1+t2)|0}
 h[0]=(h[0]+a)|0;h[1]=(h[1]+b)|0;h[2]=(h[2]+cc)|0;h[3]=(h[3]+d)|0;h[4]=(h[4]+e)|0;h[5]=(h[5]+f)|0;h[6]=(h[6]+g)|0;h[7]=(h[7]+hh)|0}
 const o=new Uint8Array(32);h.forEach((v,i)=>{o[i*4]=v>>>24;o[i*4+1]=v>>>16&255;o[i*4+2]=v>>>8&255;o[i*4+3]=v&255});return o.buffer}
-async function hash(p){const dg=String(p??'').replace(/\D/g,'');if(!dg)return'-';const by=new TextEncoder().encode('burumi:'+dg);const b=crypto?.subtle?await crypto.subtle.digest('SHA-256',by):sha256js(by);return[...new Uint8Array(b)].slice(0,8).map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function hash(p){let dg=String(p??'').replace(/\.0+$/,'').replace(/\D/g,'');if(!dg)return'-';if(/^1[016789]\d{7,8}$/.test(dg))dg='0'+dg;const by=new TextEncoder().encode('burumi:'+dg);const b=crypto?.subtle?await crypto.subtle.digest('SHA-256',by):sha256js(by);return[...new Uint8Array(b)].slice(0,8).map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function ingest(sets,pre=''){
   if(!db||!loaded){ulog('아직 저장소에 연결되지 않았습니다. 잠시 후 다시 시도하세요.');return}
   const H=['전화번호','배차차량','상태','승차지 정류장명','승차지 승차시간','하차지 정류장명','하차지 정류시간','탑승인원 총계','요청시간','서비스평가점수(점)'],POS=[0,1,2,3,5,6,8,9,13,19];
@@ -3050,13 +3071,15 @@ const km1=m=>(m/1000).toFixed(1);
 const BRK='비상대기';
 const EVC={'운행시작(배차가능)':'S','휴식(배차불가능)':'R','식사(배차불가능)':'M','경유지도착':'A','경유지출발':'D','승객취소':'C'};
 function hv(a,b,c,d){const p=Math.PI/180,x=(c-a)*p,y=(d-b)*p,q=Math.sin(x/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin(y/2)**2;return 12742000*Math.asin(Math.sqrt(q))}
-function isRoute(u){const t=new TextDecoder('utf-8').decode(u.subarray(0,6000));return /측위\s*시간/.test(t)&&/위도/.test(t)}
+function isRoute(u){const t=new TextDecoder('utf-8').decode(u.subarray(0,300000)).replace(/<style[\s\S]*?<\/style>/gi,'').slice(0,20000);return /측위\s*시간/.test(t)&&/위도/.test(t)}
 function parseRoute(text){
   const out={};let H=null;
   for(const r of text.split(/<tr[^>]*>/i)){const c=[...r.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m=>m[1].replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').trim());if(!c.length)continue;
     if(!H){const h=c.map(hnorm);if(h.includes('측위시간'))H={n:h.indexOf('차량명'),no:h.indexOf('차량번호'),t:h.indexOf('측위시간'),la:h.indexOf('위도'),lo:h.indexOf('경도'),st:h.indexOf('상태'),sp:h.indexOf('속도(km/h)')};continue}
     const t=normDT(c[H.t]);if(!t)continue;const car=(c[H.n]||'').trim()||'?';const o=out[t.d+'_'+car]??={d:t.d,car,no:c[H.no]||'',pts:[]};
+    if(!/\d:\d{2}:\d{2}/.test(c[H.t]))o.ns=1;
     const la=parseFloat(c[H.la]),lo=parseFloat(c[H.lo]),sp=parseFloat(c[H.sp]);o.pts.push([t.s,isNaN(la)?null:la,isNaN(lo)?null:lo,hnorm(c[H.st]),isNaN(sp)?0:sp])}
+  for(const o of Object.values(out))if(o.ns){const P=o.pts;P.sort((a,b)=>a[0]-b[0]);for(let i=0;i<P.length;){let j=i;while(j<P.length&&P[j][0]===P[i][0])j++;const k=j-i;for(let x=i;x<j;x++)P[x][0]+=Math.floor((x-i)*60/k);i=j}delete o.ns}
   return Object.values(out).filter(o=>o.pts.length>20).map(finRoute)}
 function finRoute(o){const P=o.pts.sort((a,b)=>a[0]-b[0]);const t0=P[0][0],t1=P[P.length-1][0],m0=Math.floor(t0/60),n=Math.floor(t1/60)-m0+1;
   const mv=new Array(n).fill(0),dm=new Array(n).fill(0),ev=[],gp=[],spd=[],hs=[],stay=[];let vN=0,last=null,pt=null,ep=null,hk=null,an=null,sa=0,so=0,sn=0;const TH=DVDEF.acc,r5=x=>Math.round(x*1e5)/1e5;
