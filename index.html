@@ -3216,6 +3216,15 @@ function drsOf(d){const k=dayCalc(d),r={d,cars:{},drv:{}};
   for(const [c,x] of Object.entries(k.cars))r.cars[c]={sty:x.sty.j,sp:x.z.sp,spn:x.z.spn,spx:x.z.spx,ha:x.z.ha,hd:x.z.hd,j:x.j,on:x.on,off:x.off,mv:Math.round(x.z.mv/60),km:+km1(x.z.dm),A:x.z.A,o:x.z.o,rest:x.z.r+x.z.m,x:x.z.x,st:x.z.stops.length,stm:x.z.stops.reduce((s,q)=>s+q[1]-q[0],0)};
   for(const [n,o] of Object.entries(k.drv))r.drv[n]={sc:o.sc,sty:o.sty.j,sp:o.sp,spn:o.spn,spx:o.spx,ha:o.ha,hd:o.hd,j:o.j,in:o.inT,out:o.outT,cars:o.cars,sched:o.sched,on:o.on,late:o.late,early:o.early,rest:o.rest,x:o.x,mv:Math.round(o.mv/60),km:+km1(o.dm),A:o.A,done:o.done,st:o.stops.length,stm:o.stops.reduce((s,q)=>s+q[2]-q[1],0),bE:o.bE,bL:o.bL,bN:o.bN};
   r.off=k.off;r.v=3;return r}
+const isHolD=d=>/휴일/.test(REF.hol?.[d]||'');
+const isWkEnd=d=>[0,6].includes(ds(d).getDay());
+const wkPool=()=>stf().v.filter(x=>x.n&&!/주말|야간|2시간/.test(x.t||'')).map(x=>x.n);
+const wkSlot=d=>ds(d).getDay()===6?'토요일 08:00~13:00':ds(d).getDay()===0?'':isHolD(d)?'공휴일 08:00~18:00':'';
+function autoCar(d){const r=DRV[d]||{};let best=null,bm=-1;for(const c of Object.keys(r).sort(carSort)){let m=0;try{m=carDay(r[c]).mv||0}catch(e){}if(m>bm){bm=m;best=c}}return best||'1호차'}
+function autoSchOf(d,wk,car){const dw=ds(d).getDay(),M=stf().v.find(x=>/주말/.test(x.t||''))?.n||'신민수',B=[];
+  if(dw===0)B.push([M,480,1080]);else if(dw===6){if(wk)B.push([wk,480,780]);B.push([M,780,1080])}else if(isHolD(d)){if(wk)B.push([wk,480,1080])}else return null;
+  return {d,src:'auto',wk:wk||'',cars:B.length?{[car]:B}:{},att:[...new Set(B.map(b=>b[0]))],off:[],up:Date.now()}}
+async function ensureAutoSch(d,wk){if(SCH[d]&&SCH[d].src!=='auto')return false;if(!(isWkEnd(d)||isHolD(d)))return false;const v=autoSchOf(d,wk??SCH[d]?.wk??'',autoCar(d));if(!v)return false;await db.doc('sch/'+d).set(v);SCH[d]=v;return true}
 async function saveDrs(d){await loadDrv(d);await db.doc('drs/'+d).set(drsOf(d))}
 async function loadDrv(d){if(DRVL[d])return;if(db?.fetchPre){const r=await db.fetchPre('drv/'+d+'_');for(const [,v] of r)(DRV[v.d]??={})[v.car]=v}DRVL[d]=true}
 const jcl=j=>j==='좋음'?'gA':j==='보통'?'gC':j==='주의'?'gD':'';
@@ -3262,13 +3271,15 @@ function afterCar(){if(!DRV[dcur])return;timeline($('#ch-tl'),dcur);const el=$('
   const hs=Object.keys(H).map(Number).sort((a,b)=>a-b),cs=Object.keys(DRV[dcur]).sort(carSort);bars(el,hs.map(h=>h+'시'),cs.map((c,i)=>({n:c,c:DCOL[i%DCOL.length],v:hs.map(h=>Math.round(H[h][c]||0))})),{h:240})}
 function vDriver(){if(!DD().length)return noRoute();const bar=dBar();if(needDrv())return bar+'<p class="empty">경로 자료를 불러오는 중입니다…</p>';
   const head=`<h1>${md(dcur)}(${wd(dcur)}) 기사별 운행</h1>`;
-  if(!SCH[dcur])return bar+head+`<div class="warn">이 날짜의 근무표가 없습니다. 기사별로 나누려면 근무표가 필요합니다.</div>${VIEW?'':'<p><a href="#sched"><b>근무표 넣기 →</b></a></p>'}`;
+  if(!SCH[dcur])return bar+head+((isWkEnd(dcur)||isHolD(dcur))&&DRV[dcur]&&!VIEW?`<div class="warn">이 날(${isHolD(dcur)?'공휴일':'주말'})의 근무표가 없습니다. 주말·공휴일은 정해진 근무 방식으로 근무표를 자동으로 만들 수 있습니다.</div><p><button class="pri" id="mkauto">주말·공휴일 근무표 자동으로 만들기</button></p>`:`<div class="warn">이 날짜의 근무표가 없습니다. 기사별로 나누려면 근무표가 필요합니다.</div>${VIEW?'':'<p><a href="#sched"><b>근무표 넣기 →</b></a></p>'}`);
+  const AS=SCH[dcur]?.src==='auto',slot=AS?wkSlot(dcur):'';
+  const autoBox=AS?`<div class="${slot&&!SCH[dcur].wk?'warn':'okb'}">주말·공휴일 근무표를 자동으로 만들었습니다 (${esc(Object.keys(SCH[dcur].cars||{})[0]||'')}): ${ds(dcur).getDay()===0?'일요일 08:00~18:00 신민수':ds(dcur).getDay()===6?'토요일 08:00~13:00 평일 근무자 한 명 · 13:00~18:00 신민수':'공휴일 08:00~18:00 평일 근무자 한 명'}.${slot?` ${VIEW?`${slot} 근무자: <b>${esc(SCH[dcur].wk||'아직 안 정함')}</b>`:`<br><b>${slot} 근무자:</b> <select id="wkpick"><option value="">고르세요</option>${wkPool().map(n=>`<option ${n===SCH[dcur].wk?'selected':''}>${esc(n)}</option>`).join('')}</select>`}`:''}</div>`:'';
   if(!DRV[dcur])return bar+head+`<div class="warn">이 날짜의 차량 경로 파일이 아직 없습니다. 근무표만 있습니다.</div>`;
   const k=dayCalc(dcur),D=Object.values(k.drv).sort((p,q)=>(p.fid??1)-(q.fid??1)),C=dvc();
   const chk=[];for(const o of D){if(o.j==='주의')chk.push(`<b>${esc(o.nm)}</b> 근무시간 중 배차 가능 ${pct(o.fid,0)} — 예정보다 ${dur(o.loss)} 덜 운행했습니다.`);if(o.rest>=10)chk.push(`<b>${esc(o.nm)}</b> 근무시간 안에 휴식·식사로 바꿔 둔 시간 ${dur(o.rest)}.`);if(o.stops.length)chk.push(`<b>${esc(o.nm)}</b> 배차 가능 상태로 ${C.stop}분 넘게 멈춤 ${o.stops.length}번 (${o.stops.map(q=>`${esc(q[0])} ${mm(q[1])}~${mm(q[2])}`).join(', ')})`)}
   for(const b of k.brk)if(b.early>=5||b.late>=5)chk.push(`<b>${esc(b.nm||b.car)}</b> ${esc(b.car)} 비상대기 ${mm(b.s)}~${mm(b.e)} → 실제 ${mm(b.rs)}~${mm(b.re)}${b.early>=5?` · ${b.early}분 일찍 쉼`:''}${b.late>=5?` · ${b.late}분 늦게 복귀`:''}`);
   const jc=jcl;
-  return bar+head+`<h2>확인할 점 <span class="note" style="font-weight:400">${chk.length}건</span></h2>${chk.length?`<ul class="chkl">${chk.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="okb">✔ 근무표와 다르게 쉬거나 멈춘 기사님이 없습니다.</div>'}
+  return bar+head+autoBox+`<h2>확인할 점 <span class="note" style="font-weight:400">${chk.length}건</span></h2>${chk.length?`<ul class="chkl">${chk.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="okb">✔ 근무표와 다르게 쉬거나 멈춘 기사님이 없습니다.</div>'}
   <h2>기사별 정리</h2><div class="scroll"><table><thead><tr><th>기사</th><th>호차</th><th>출근</th><th>퇴근</th><th class="n">근무 예정</th><th class="n">실제 배차 가능</th><th class="n">지킨 비율</th><th>평가</th><th class="n">늦게 시작</th><th class="n">일찍 끝냄</th><th class="n">근무 중 휴식</th><th class="n">신호 없음</th><th class="n">이동시간</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">운행 완료</th><th class="n">비상대기 초과</th><th>운전 습관</th></tr></thead><tbody>
   ${D.map(o=>`<tr><td><b>${esc(o.nm)}</b> ${grpChip(o.nm)}</td><td>${o.cars.map(esc).join(', ')}</td><td>${mm(o.inT)}</td><td>${mm(o.outT)}</td><td class="n">${dur(o.sched)}</td><td class="n">${dur(o.on)}</td><td class="n"><b>${pct(o.fid,0)}</b></td><td><span class="chip ${jc(o.j)}">${o.j}</span> <span class="note">${o.sc!=null?o.sc+'점':''}</span></td><td class="n">${o.late?o.late+'분':'-'}</td><td class="n">${o.early?o.early+'분':'-'}</td><td class="n">${o.rest?dur(o.rest):'-'}</td><td class="n">${o.x?dur(o.x):'-'}</td><td class="n">${dur(o.mv/60)}</td><td class="n">${km1(o.dm)}km</td><td class="n">${num(o.A)}${o.on?` <span class="note">(시간당 ${(o.A/(o.on/60)).toFixed(1)})</span>`:''}</td><td class="n">${DAYS[dcur]?num(o.done):'-'}</td><td class="n">${o.bN?(o.bE+o.bL?`${o.bE+o.bL}분`:'0분'):'-'}</td><td><a href="#style"><span class="chip ${scl(o.sty.j)}">${o.sty.j}</span></a></td></tr>`).join('')}${rosterRows(dcur,new Set(D.map(o=>o.nm)),17)}</tbody></table></div>
   ${k.off.length?`<p><b>연차·휴무:</b> ${k.off.map(esc).join(', ')}</p>`:''}${SCH[dcur]?.absent?.length?`<p><b>근무표에 출근 표시 없음:</b> ${SCH[dcur].absent.map(n=>esc(n)+(SCH[dcur].notes?.[n]?` <span class="note">(${esc(SCH[dcur].notes[n])})</span>`:'')).join(', ')}</p>`:''}
@@ -3279,6 +3290,9 @@ function vDriver(){if(!DD().length)return noRoute();const bar=dBar();if(needDrv(
   <p class="note">실제로 쉰 때 = 비상대기 앞뒤로 ‘배차 가능’이 아니었던 시간(휴식·식사·신호 없음). 앞뒤 5분까지는 좋음, 15분까지는 보통으로 봅니다.</p>`:'<p class="note">근무표에 비상대기가 없습니다.</p>'}
   <h2>근무 구간별 자세히</h2><div class="scroll"><table><thead><tr><th>기사</th><th>호차</th><th>근무표</th><th class="n">배차 가능</th><th class="n">늦게 시작</th><th class="n">일찍 끝냄</th></tr></thead><tbody>
   ${D.flatMap(o=>o.blocks.map(b=>`<tr><td>${esc(o.nm)}</td><td>${esc(b.car)}</td><td>${mm(b.s)}~${mm(b.e)}</td><td class="n">${dur(b.on)} / ${dur(b.e-b.s)}</td><td class="n">${b.late?b.late+'분':'-'}</td><td class="n">${b.early?b.early+'분':'-'}</td></tr>`)).join('')}</tbody></table></div>`}
+function afterDriver(){
+  $('#mkauto')?.addEventListener('click',async e=>{e.target.disabled=true;try{await loadDrv(dcur);if(await ensureAutoSch(dcur,''))await saveDrs(dcur)}catch(x){alert('만들지 못했습니다: '+x.message)}render()});
+  $('#wkpick')?.addEventListener('change',async e=>{e.target.disabled=true;try{await loadDrv(dcur);await ensureAutoSch(dcur,e.target.value);await saveDrs(dcur)}catch(x){alert('저장하지 못했습니다: '+x.message)}render()})}
 function vDPer(){const all=[...new Set([...Object.keys(DRS),...Object.keys(SCH)])].sort();if(!all.length)return noRoute();
   const kind=S.dpk||'week',key=d=>kind==='week'?add(d,-((ds(d).getDay()+6)%7)):d.slice(0,7);
   const ks=[...new Set(all.map(key))].sort();const cur2=S.dpp&&ks.includes(S.dpp)?S.dpp:ks[ks.length-1];
@@ -3346,6 +3360,7 @@ async function saveRoutes(recs){let log='';const ds2=new Set();
   if(over.length&&!confirm(`이미 저장된 경로가 있습니다:\n${over.join(', ')}\n\n새로 올린 파일로 바꿀까요? (취소하면 아무것도 저장하지 않습니다)`))return '저장하지 않았습니다. (이미 있는 경로를 그대로 두었습니다)';
   for(const r of recs){await db.doc(`drv/${r.d}_${r.car}`).set(r);(DRV[r.d]??={})[r.car]=r;DRVL[r.d]=DRVL[r.d]||!db.fetchPre;ds2.add(r.d);
     log+=`${r.car} ${r.d}: 경로 저장 (위치 ${num(r.np)}개, ${hm(r.t0)}~${hm(r.t1)})\n`}
+  for(const d of ds2)await ensureAutoSch(d);
   for(const d of ds2){await saveDrs(d);dcur=d}
   let warn='';if(dup.length)warn+=`⚠ 같은 호차 파일을 두 번 골랐습니다: ${dup.join(', ')} — 위치가 더 많은 파일 하나만 저장했습니다.\n`;
   if(over.length)warn+=`이미 있던 경로를 새 파일로 바꿨습니다: ${over.join(', ')}\n`;
@@ -3705,7 +3720,7 @@ async function saveScheds(L){let log='';const ds2=[];
   if(ds2.length){dcur=ds2[ds2.length-1];S.sdraft=null}
   return log}
 
-const V={staff:[vStaff,afterStaff],report:[vReport,afterReport],share:[vShare,afterShare],style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,afterHome],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,()=>{}],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],fuel:[vFuel,afterFuel],att:[vAtt,afterAtt],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
+const V={staff:[vStaff,afterStaff],report:[vReport,afterReport],share:[vShare,afterShare],style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,afterHome],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,afterDriver],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],fuel:[vFuel,afterFuel],att:[vAtt,afterAtt],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
 const G=[['home','홈',[['home','전체 대시보드']]],['todo','할 일',[['todo','할 일 목록']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['style','운전 습관'],['places','머문 장소'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['fuel','주유 기록'],['att','근태'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['rep','리포트',[['report','일일 · 주간 · 월간 · 누적 리포트']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],['staff','기사 명단·평가 기준'],...(SB?[['accounts','계정 관리'],['share','공유 링크 · QR']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
 S.ros=[];
 // ---------- reports ----------
