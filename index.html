@@ -116,6 +116,7 @@ ul.chkl{columns:2 460px;column-gap:28px;margin:0;padding-left:18px;font-size:13.
 .nowp{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;padding-top:8px;border-top:1px solid var(--rule);font-size:13px;align-items:baseline}.pp{white-space:nowrap}
 @media(max-width:1100px){.nowg{grid-template-columns:repeat(3,minmax(0,1fr))}.homeg4.g3{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.nowg{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.k3{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.k3 .kpi{border-right:1px solid var(--rule)}}
+.vform{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.vform label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut,#555)}.vform input,.vform select{width:100%}.vform .wide{grid-column:1/-1}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -3065,7 +3066,9 @@ function afterPeriod(){if(!cur)return;const P=periods(PER).slice(-12);
 
 // ---------- 기사·차량 (차량이동경로 + 근무표) ----------
 let SCH={}, DRS={}, DRV={}, DRVL={}, VLOG={}, VBASE={}, dcur=null;
-const VK=['경정비','타이어','고장','사고','세차·점검','기타'];
+const VK=['경정비','타이어','고장','사고','세차·점검','기타'],VPAY=['','현금','법인카드','계좌이체'];
+const won=n=>n?num(Math.round(n))+'원':'-';
+const issTail=i=>[i.co&&esc(i.co),i.fee&&esc(i.fee),i.pay&&esc(i.pay),i.amt?won(+i.amt):''].filter(Boolean).join(' · ');
 const DVDEF={stop:15,good:95,ok:85,acc:8,sp1:2,sp2:4,h1:1.5,h2:3,hi:30};
 const dvc=()=>({...DVDEF,...(CFG.dv||{})});
 const carSort=(a,b)=>a.localeCompare(b,'ko',{numeric:true});
@@ -3356,20 +3359,43 @@ function vVeh(){const cars=schCars(),today=DD().pop()||dstr(new Date());const ro
     return `<tr><td><b>${esc(c)}</b></td><td class="n"><b>${num(Math.round(kmOf(c,today)))}km</b></td><td class="n">${sum(d=>d>add(today,-7)).toFixed(1)}km</td><td class="n">${sum(d=>d.slice(0,7)===today.slice(0,7)).toFixed(1)}km</td>
     <td>${ro?(b?`${num(b.km)}km (${b.d})`:'-'):`<input data-bk="${esc(c)}" value="${b?b.km:''}" placeholder="계기판 km" style="width:110px" inputmode="numeric"> <input type="date" data-bd="${esc(c)}" value="${b?.d||today}">`}</td><td>${last?`${md(last.d)} ${esc(last.k)}`:'-'}</td></tr>`}).join('')}</tbody></table></div>
   <p class="note">누적 km = 기준 계기판 km + 그 날짜 뒤로 올린 차량 경로의 하루 이동거리 합. 계기판 숫자를 한 번 넣어 두면 그다음부터 자동으로 쌓입니다.</p>${ro?'':'<div class="bar"><button id="vbs">기준 계기판 저장</button><span class="note" id="vbt"></span></div>'}
-  ${ro?'':`<h2>정비·이슈 적기</h2><div class="bar" style="flex-wrap:wrap"><input type="date" id="vd" value="${dcur||today}"><select id="vc">${cars.map(c=>`<option>${esc(c)}</option>`).join('')}</select><select id="vk">${VK.map(k=>`<option>${k}</option>`).join('')}</select><input id="vt" placeholder="내용 (예: 앞 오른쪽 타이어 펑크, 교체 완료)" style="flex:1;min-width:220px"><button class="pri" id="vadd">적기</button><span class="note" id="vst"></span></div>`}
+  ${ro?'':(()=>{const E=S.ve?(()=>{const [d,i]=S.ve.split('|');const x=VLOG[d]?.items?.[+i];return x?{...x,d}:null})():null;const e=E||{};
+   return `<h2>${E?'정비·이슈 고치기':'정비·이슈 적기'}</h2><div class="card"><div class="vform">
+   <label>날짜 (생긴 날)<input type="date" id="vd" value="${e.d||dcur||today}"></label>
+   <label>호차<select id="vc">${cars.map(c=>`<option ${c===e.car?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
+   <label>종류<select id="vk">${VK.map(k=>`<option ${k===e.k?'selected':''}>${k}</option>`).join('')}</select></label>
+   <label>고친 날<input type="date" id="vfd" value="${e.fd||''}"></label>
+   <label>계기판 km<input id="vkm" inputmode="numeric" placeholder="예: 52,340" value="${e.km!=null&&e.km!==''?num(e.km):''}"></label>
+   <label>업체<input id="vco" placeholder="예: ○○카센터" value="${esc(e.co||'')}"></label>
+   <label>무상 / 유상<select id="vfee">${['','무상','유상'].map(k=>`<option value="${k}" ${k===(e.fee||'')?'selected':''}>${k||'-'}</option>`).join('')}</select></label>
+   <label>결제<select id="vpay">${VPAY.map(k=>`<option value="${k}" ${k===(e.pay||'')?'selected':''}>${k||'-'}</option>`).join('')}</select></label>
+   <label>금액 (원)<input id="vamt" inputmode="numeric" placeholder="예: 35,000" value="${e.amt?num(e.amt):''}"></label>
+   <label class="wide">내용<input id="vt" placeholder="예: 앞 오른쪽 타이어 펑크, 교체 완료" value="${esc(e.t||'')}"></label></div>
+   <div class="bar" style="margin-top:10px"><button class="pri" id="vadd">${E?'고친 내용 저장':'적기'}</button>${E?'<button id="vcan">취소</button>':''}<span class="note" id="vst"></span></div></div>`})()}
   <h2>정비·이슈 기록</h2><div class="bar"><select id="vfc"><option value="">모든 호차</option>${cars.map(c=>`<option ${c===fc?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
-  ${items.filter(x=>!fc||x.car===fc).length?`<div class="scroll"><table><thead><tr><th>날짜</th><th>호차</th><th>종류</th><th>내용</th><th class="n">그날 누적 km</th>${ro?'':'<th></th>'}</tr></thead><tbody>${items.filter(x=>!fc||x.car===fc).map(x=>`<tr><td>${x.d} (${wd(x.d)})</td><td>${esc(x.car)}</td><td><span class="chip ${/고장|사고|타이어/.test(x.k)?'gD':'gC'}">${esc(x.k)}</span></td><td>${esc(x.t||'')}</td><td class="n">${num(Math.round(kmOf(x.car,x.d)))}km</td>${ro?'':`<td><button class="mini" data-vx="${x.d}|${x.i}">지우기</button></td>`}</tr>`).join('')}</tbody></table></div>`:'<p class="note">아직 적은 기록이 없습니다.</p>'}`}
+  ${(()=>{const L=items.filter(x=>!fc||x.car===fc);if(!L.length)return '<p class="note">아직 적은 기록이 없습니다.</p>';
+   const tot=L.reduce((a,x)=>a+(+x.amt||0),0),mon=L.filter(x=>x.d.slice(0,7)===today.slice(0,7)).reduce((a,x)=>a+(+x.amt||0),0);
+   return `<div style="margin:4px 0 8px;font-size:14px">금액 합계 <b>${won(tot)}</b> · 이번 달 <b>${won(mon)}</b> · 유상 ${L.filter(x=>x.fee==='유상').length}건 · 무상 ${L.filter(x=>x.fee==='무상').length}건</div>
+   <div class="scroll"><table><thead><tr><th>날짜</th><th>호차</th><th>종류</th><th>내용</th><th>고친 날</th><th class="n">계기판 km</th><th>업체</th><th>무상/유상</th><th>결제</th><th class="n">금액</th>${ro?'':'<th></th>'}</tr></thead><tbody>${L.map(x=>`<tr><td>${x.d} (${wd(x.d)})</td><td>${esc(x.car)}</td><td><span class="chip ${/고장|사고|타이어/.test(x.k)?'gD':'gC'}">${esc(x.k)}</span></td><td class="wrap">${esc(x.t||'')}</td><td>${x.fd||'-'}</td>
+    <td class="n">${x.km!=null&&x.km!==''?num(x.km)+'km':`<span class="note">${num(Math.round(kmOf(x.car,x.d)))}km (자동)</span>`}</td><td>${esc(x.co||'-')}</td><td>${x.fee?`<span class="chip ${x.fee==='유상'?'gC':'gA'}">${x.fee}</span>`:'-'}</td><td>${esc(x.pay||'-')}</td><td class="n">${won(+x.amt)}</td>
+    ${ro?'':`<td style="white-space:nowrap"><button class="mini" data-ve="${x.d}|${x.i}">고치기</button> <button class="mini" data-vx="${x.d}|${x.i}">지우기</button></td>`}</tr>`).join('')}</tbody></table></div>`})()}`}
 function afterVeh(){$('#vfc')?.addEventListener('change',e=>{S.vf=e.target.value;render()});if(VIEW)return;
   $('#vbs').addEventListener('click',async()=>{const b={};document.querySelectorAll('[data-bk]').forEach(i=>{const v=parseFloat(i.value.replace(/,/g,''));if(!isNaN(v))b[i.dataset.bk]={km:v,d:document.querySelector(`[data-bd="${CSS.escape(i.dataset.bk)}"]`).value}});
     try{await db.doc('vbase/main').set(b);VBASE=b;$('#vbt').textContent='저장했습니다.';render()}catch(e){$('#vbt').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}});
+  const n0=v=>{const x=parseFloat(String(v).replace(/[^\d.]/g,''));return isNaN(x)?'':x};
+  $('#vcan')?.addEventListener('click',()=>{S.ve=null;render()});
   $('#vadd').addEventListener('click',async()=>{const d=$('#vd').value,t=$('#vt').value.trim();if(!d){$('#vst').textContent='날짜를 골라 주세요.';return}
-    const it={car:$('#vc').value,k:$('#vk').value,t,at:Date.now()};const v={d,items:[...(VLOG[d]?.items||[]),it]};
-    try{await db.doc('vlog/'+d).set(v);VLOG[d]=v;if(DRS[d])await saveDrs(d);render()}catch(e){$('#vst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}});
-  document.querySelectorAll('[data-vx]').forEach(b=>b.addEventListener('click',async()=>{const [d,i]=b.dataset.vx.split('|');const v={d,items:(VLOG[d]?.items||[]).filter((_,j)=>j!==+i)};
-    try{v.items.length?await db.doc('vlog/'+d).set(v):await db.doc('vlog/'+d).delete();if(v.items.length)VLOG[d]=v;else delete VLOG[d];if(DRS[d])await saveDrs(d);render()}catch(e){alert('지우지 못했습니다')}}))}
+    const it={car:$('#vc').value,k:$('#vk').value,t,fd:$('#vfd').value||'',km:n0($('#vkm').value),co:$('#vco').value.trim(),fee:$('#vfee').value,pay:$('#vpay').value,amt:n0($('#vamt').value),at:Date.now()};
+    const es={};let od=null,oi=-1;if(S.ve){[od,oi]=S.ve.split('|');oi=+oi;const ox=VLOG[od]?.items?.[oi];if(ox)it.at=ox.at||it.at}
+    const cur=x=>es[x]??=(VLOG[x]?.items||[]).slice();
+    if(od!=null&&oi>=0){const L=cur(od);if(od===d){L[oi]=it}else{L.splice(oi,1);cur(d).push(it)}}else cur(d).push(it);
+    try{for(const [x,L] of Object.entries(es)){if(L.length){await db.doc('vlog/'+x).set({d:x,items:L});VLOG[x]={d:x,items:L}}else{await db.doc('vlog/'+x).delete();delete VLOG[x]}if(DRS[x])await saveDrs(x)}S.ve=null;render()}catch(e){$('#vst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}});
+  document.querySelectorAll('[data-ve]').forEach(b=>b.addEventListener('click',()=>{S.ve=b.dataset.ve;render();scrollTo(0,document.querySelector('#vd')?.getBoundingClientRect().top+scrollY-120)}));
+  document.querySelectorAll('[data-vx]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 기록을 지울까요?'))return;const [d,i]=b.dataset.vx.split('|');const v={d,items:(VLOG[d]?.items||[]).filter((_,j)=>j!==+i)};
+    try{v.items.length?await db.doc('vlog/'+d).set(v):await db.doc('vlog/'+d).delete();if(v.items.length)VLOG[d]=v;else delete VLOG[d];S.ve=null;if(DRS[d])await saveDrs(d);render()}catch(e){alert('지우지 못했습니다')}}))}
 // ---------- 할 일 ----------
 let TODO={};
-const TST=['준비','진행','완료','보류','기타'],TKD=['시스템','차량','인력','민원','사고','건의','휴가','외출','병가','기타'],TPAY=['','신용카드','법인카드','현금'];
+const TST=['준비','진행','완료','보류','기타'],TKD=['시스템','차량','인력','민원','사고','건의','휴가','외출','병가','기타'],TPAY=['','법인카드','계좌이체','현금'];
 const tstc=s=>s==='완료'?'gA':s==='진행'?'gB':s==='보류'?'gC':s==='준비'?'':'';
 const today0=()=>dstr(new Date());
 const overdue=x=>x.e&&x.e<today0()&&x.st!=='완료'&&x.st!=='기타';
@@ -3430,7 +3456,7 @@ function vHome(){const all=ALLD();if(!all.length)return noData();let d=S.hd&&all
   <div class="homeg4 g3">
    ${card('할 일',`<div class="mini3"><div><span>진행</span><b>${doing.length}</b></div><div><span>기한 지남</span><b class="${od.length?'bad':''}">${od.length}</b></div><div><span>3일 안 마감</span><b>${soon.length}</b></div></div>${[...od,...soon].slice(0,4).map(x=>`<div class="hline"><span class="chip">${esc(x.k)}</span> ${esc(x.t)} <span class="note">${x.e?md(x.e):''}${x.who?' · '+esc(x.who):''}</span>${overdue(x)?' <b class="bad">지남</b>':''}</div>`).join('')}`,'todo')}
    ${card(`연차 · 휴무 (${md(d)})`,lv.length?lv.map(n=>`<div class="hline"><b>${esc(n)}</b></div>`).join(''):`<p class="note">${SCH[d]?'없음':'이 날 근무표가 없습니다.'}</p>`,'sched')}
-   ${card('차량 정비 · 이슈 (7일)',iss.length?iss.slice(0,4).map(x=>`<div class="hline">${md(x.d)} <b>${esc(x.car)}</b> <span class="chip ${/고장|사고|타이어/.test(x.k)?'gD':'gC'}">${esc(x.k)}</span> ${esc(x.t||'')}</div>`).join(''):'<p class="note">기록이 없습니다.</p>','vehlog')}
+   ${card('차량 정비 · 이슈 (7일)',iss.length?iss.slice(0,4).map(x=>`<div class="hline">${md(x.d)} <b>${esc(x.car)}</b> <span class="chip ${/고장|사고|타이어/.test(x.k)?'gD':'gC'}">${esc(x.k)}</span> ${esc(x.t||'')}${issTail(x)?` <span class="note">(${issTail(x)})</span>`:''}</div>`).join(''):'<p class="note">기록이 없습니다.</p>','vehlog')}
   </div>
   <div class="homehead" style="margin-top:24px"><h2 style="margin:0">기사 · 차량 상태</h2><div class="bar" style="margin:0"><button id="hprev" ${i<=0?'disabled':''} aria-label="이전 날짜">◀</button><select id="hsel" aria-label="기준일">${all.slice().reverse().map(x=>`<option value="${x}" ${x===d?'selected':''}>${x} (${wd(x)})</option>`).join('')}</select><button id="hnext" ${i>=all.length-1?'disabled':''} aria-label="다음 날짜">▶</button></div></div>
   <div class="dstats"><span class="note">이 날 올라온 자료</span>${ok(!!mD&&mD.req,'운행기록','운행기록 없음')}${ok(R&&!miss.length,'운행정보 6대',R?'운행정보 '+miss.join(', ')+' 빠짐':'운행정보 없음')}${ok(!!SCH[d],'근무표','근무표 없음')}</div>
@@ -3582,7 +3608,7 @@ function vReport(){const kind=S.rk||'day',R=repRange(kind,S.rkey);if(!R)return n
    ${cars.map(a=>{const one=!multi?DRS[R.key]?.cars?.[a.car]:null,j=one?.j;return `<tr><td><b>${esc(a.car)}</b></td>${multi?`<td class="n">${a.days}</td>`:''}<td>${multi?`좋음 ${a.g.좋음} · 보통 ${a.g.보통} · <b class="${a.g.주의?'bad':''}">주의 ${a.g.주의}</b>`:`<span class="chip ${j==='좋음'?'gA':j==='보통'?'gC':j==='주의'?'gD':''}">${j||'-'}</span>`}</td><td class="n">${dur(a.mv)}</td><td class="n">${a.km.toFixed(1)}km</td><td class="n">${num(a.A)}</td><td class="n">${dur(a.rest)}</td><td class="n">${dur(a.x)}</td><td class="n">${a.sv?a.spn+'번':'-'}</td><td class="n">${a.sv?a.ha+' · '+a.hd:'-'}</td><td class="n">${num(Math.round(kmOf(a.car,R.e)))}km</td></tr>`}).join('')}</tbody></table></div>`:'<p class="note">이 기간에는 차량 경로 자료가 없습니다.</p>'}
   <h2>5. 연차 · 차량 이슈</h2><div class="homeg">
    <div class="card"><h3 style="margin-top:0">연차 · 휴무 (${lv.length}건)</h3>${lv.length?`<ul style="margin:0;padding-left:18px">${lv.map(([d,n,t])=>`<li>${md(d)} <b>${esc(n)}</b>${t?` <span class="note">${esc(String(t).slice(0,60))}</span>`:''}</li>`).join('')}</ul>`:'<p class="note">없음</p>'}</div>
-   <div class="card"><h3 style="margin-top:0">차량 정비 · 이슈 (${iss.length}건)</h3>${iss.length?`<ul style="margin:0;padding-left:18px">${iss.map(([d,i])=>`<li>${md(d)} <b>${esc(i.car)}</b> ${esc(i.k)}${i.t?' — '+esc(i.t):''}</li>`).join('')}</ul>`:'<p class="note">없음</p>'}</div></div>
+   <div class="card"><h3 style="margin-top:0">차량 정비 · 이슈 (${iss.length}건${iss.some(([,i])=>+i.amt)?` · ${won(iss.reduce((a,[,i])=>a+(+i.amt||0),0))}`:''})</h3>${iss.length?`<ul style="margin:0;padding-left:18px">${iss.map(([d,i])=>`<li>${md(d)} <b>${esc(i.car)}</b> ${esc(i.k)}${i.t?' — '+esc(i.t):''}${issTail(i)?` <span class="note">(${i.fd?'고친 날 '+md(i.fd)+' · ':''}${issTail(i)})</span>`:''}</li>`).join('')}</ul>`:'<p class="note">없음</p>'}</div></div>
   ${S.rtodo?`<h2>6. 할 일 (끝나지 않은 일 · 이 기간에 끝난 일)</h2>${tds.length?`<div class="scroll"><table><thead><tr><th>상태</th><th>구분</th><th>내용</th><th>기한</th><th>담당</th></tr></thead><tbody>${tds.map(t=>`<tr class="${t.st!=='완료'&&t.e&&t.e<td0?'od':''}"><td>${esc(t.st)}</td><td>${esc(t.k)}</td><td>${esc(t.t)}</td><td>${t.s?md(t.s):''}${t.e?' ~ '+md(t.e):''}</td><td>${esc(t.who||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">없음</p>'}`:''}
   <p class="note" style="margin-top:18px">판정 기준은 '관리 → 기준값'을 따릅니다. 기사 평가: 하루 100점 (근무표 지킨 비율 60 · 비상대기 지킴 20 · 운전 습관 20), 소속별 기준은 '관리 → 기사 명단·평가 기준'. 과속은 시속 25km 이상.</p>
   </article>`}
