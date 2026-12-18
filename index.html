@@ -145,12 +145,12 @@ const pct=(x,d=1)=>x==null||isNaN(x)?'-':(x*100).toFixed(d)+'%';
 const num=x=>x==null?'-':Number(x).toLocaleString('ko-KR');
 const r1=x=>x==null?null:Math.round(x*10)/10;
 const fmt=(f,x)=>f==='p1'?pct(x):f==='p0'?pct(x,0):x==null?'-':x.toFixed(1);
-const days=()=>Object.keys(DAYS).sort();
+let SUMD={};const days=()=>Object.keys({...SUMD,...DAYS}).sort();const hasD=d=>!!(DAYS[d]||SUMD[d]);
 const epoch=d=>ds(d).getTime()/1000;
 // ---------- final-request flag over all rows ----------
 function buildFinal(){
   const by={};
-  for(const d of days())for(const r of DAYS[d]){const t=epoch(d)+r[5];(by[r[0]]??=[]).push([t,r])}
+  for(const d of days())for(const r of DAYS[d]||[]){const t=epoch(d)+r[5];(by[r[0]]??=[]).push([t,r])}
   FIN=new Set();const win=CFG.dup*60;
   for(const k in by){const a=by[k].sort((x,y)=>x[0]-y[0]);
     for(let i=0;i<a.length;i++){let fin=true;for(let j=i+1;j<a.length&&a[j][0]<=a[i][0]+win;j++){if(a[j][0]>a[i][0]){fin=false;break}}if(fin)FIN.add(a[i][1])}}
@@ -166,7 +166,7 @@ function buildFinal(){
 const MC={};
 function metrics(d){
   if(MC[d])return MC[d];
-  const rs=DAYS[d]||[];const m={req:rs.length,done:0,fail:0,rreq:0,rfail:0,ns:0,cc:0,sat:0,mid:0,ws:0,wn:0,w10:0,bul:0,veh:{},pax:0,first:null,last:null,rows:rs};
+  const rs=DAYS[d]||[];const arc=!DAYS[d]&&!!SUMD[d];const m=arc?{...structuredClone(SUMD[d].m),rows:[],arc:true}:{req:rs.length,done:0,fail:0,rreq:0,rfail:0,ns:0,cc:0,sat:0,mid:0,ws:0,wn:0,w10:0,bul:0,veh:{},pax:0,first:null,last:null,rows:rs};
   for(const r of rs){const st=r[2],f=FIN.has(r);
     if(st==='운행 완료'){m.done++;m.pax+=r[8]||0;if(r[1]){const v=m.veh[r[1]]??=[0,0];v[0]++;v[1]+=r[8]||0}if(r[6]!=null){let w=r[6]-r[5];if(w<0)w+=86400;if(w<=10800){const x=Math.round(w/6)/10;m.ws+=x;m.wn++;if(x>10)m.w10++}}}
     if(BUL.has(r))m.bul++;
@@ -230,7 +230,7 @@ function lineChart(el,cats,vals){
 // ---------- views ----------
 function dateBar(){const all=days();if(!all.length)return'';
   const opts=all.slice().reverse().map(d=>`<option value="${d}" ${d===cur?'selected':''}>${d} (${wd(d)})</option>`).join('');
-  return `<div class="bar"><button id="prev" aria-label="이전 날짜">◀</button><select id="dsel" aria-label="날짜 선택">${opts}</select><button id="next" aria-label="다음 날짜">▶</button><span class="sp"></span><span class="note">${VIEW?'보기 전용 · ':''}자료 ${all.length}일 · ${all[0]} ~ ${all[all.length-1]}${VIEW&&PUB?` · ${esc(PUB)} 업데이트`:''}</span></div>`}
+  return `<div class="bar"><button id="prev" aria-label="이전 날짜">◀</button><select id="dsel" aria-label="날짜 선택">${opts}</select><button id="next" aria-label="다음 날짜">▶</button><span class="sp"></span><span class="note">${SUMD[cur]&&!DAYS[cur]?'<b>원본 정리된 날 · 요약 숫자만 있음</b> · ':''}${VIEW?'보기 전용 · ':''}자료 ${all.length}일 · ${all[0]} ~ ${all[all.length-1]}${VIEW&&PUB?` · ${esc(PUB)} 업데이트`:''}</span></div>`}
 function bindDate(){const all=days();$('#dsel')?.addEventListener('change',e=>{cur=e.target.value;render()});
   $('#prev')?.addEventListener('click',()=>{const i=all.indexOf(cur);if(i>0){cur=all[i-1];render()}});
   $('#next')?.addEventListener('click',()=>{const i=all.indexOf(cur);if(i<all.length-1){cur=all[i+1];render()}})}
@@ -355,14 +355,16 @@ function vHist(){
 function afterHist(){if(!cur)return;const L=[];for(let i=-27;i<=0;i++)L.push(add(cur,i));lineChart($('#ch-s'),L.map(md),L.map(x=>{const q=metrics(x);return q.st==='정상'?q.score:null}))}
 
 function vUpload(){
-  const all=days();const gaps=[];if(all.length)for(let x=all[0];x<=all[all.length-1];x=add(x,1))if(!DAYS[x]&&ds(x).getDay()%6!==0)gaps.push(x);
+  const all=days();const gaps=[];if(all.length)for(let x=all[0];x<=all[all.length-1];x=add(x,1))if(!hasD(x)&&ds(x).getDay()%6!==0)gaps.push(x);
   return `<h1>자료 올리기</h1><div class="okb"><b>매일 그날 배차요청 원본 엑셀과 차량이동경로 파일(호차별 6개)을 올리면 됩니다.</b> 여러 파일을 한꺼번에 골라도 됩니다. 주간·월간·주간회의 숫자는 쌓인 일일 자료로 자동 계산됩니다.</div>
 <p class="note">겹쳐 올려도 한 번만 저장됩니다. 일일점검 엑셀·주간회의 엑셀을 올려도 읽습니다(주간회의 엑셀은 과거 기록·기준표까지 가져옴). 공휴일·패밀리데이는 ‘기준값’에서 넣어 주세요.</p>
   <div class="drop" id="drop"><p style="margin:0 0 12px"><b>엑셀 파일을 여기로 끌어다 놓거나</b></p><button class="pri" id="pick">파일 고르기</button><input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
    <p class="note" style="margin:12px 0 0">전화번호는 저장하기 전에 알아볼 수 없는 코드로 바뀝니다. 원래 번호는 저장되지 않습니다.</p></div>
   <details style="margin-top:14px"><summary>엑셀에서 복사해 붙여넣기 (파일 대신)</summary><p class="note">원본 표를 머리글(전화번호, 배차차량, 상태 …)까지 같이 복사해 붙여넣으세요.</p><textarea id="paste" rows="6"></textarea><button id="pgo" style="margin-top:8px">붙여넣은 내용 저장</button></details>
   <div id="ulog"></div>
-  <h2>데이터 점검</h2>${!all.length?'<p class="note">아직 자료가 없습니다.</p>':gaps.length?`<div class="warn">⚠ 자료가 비어 있는 평일: ${gaps.map(md).join(', ')} — 그날 원본을 올려 주세요.</div>`:'<div class="okb">✔ 첫날부터 마지막 날까지 비어 있는 평일이 없습니다.</div>'}
+  <h2>데이터 점검</h2>${routeCheckHtml()}${!all.length?'<p class="note">아직 자료가 없습니다.</p>':gaps.length?`<div class="warn">⚠ 자료가 비어 있는 평일: ${gaps.map(md).join(', ')} — 그날 원본을 올려 주세요.</div>`:'<div class="okb">✔ 첫날부터 마지막 날까지 비어 있는 평일이 없습니다.</div>'}
+  ${VIEW?'':`<h2>원본 보관 기간</h2><p>배차 원본과 차량 경로 원본은 <b>${keepN()}일</b>이 지나면 자료를 올릴 때 자동으로 정리됩니다. 날짜별 요약 숫자·평가·근무표·정비 기록·할 일은 계속 남아 주간·월간 통계에 쓰입니다.</p>
+   <div class="bar"><label>보관 기간 <input id="keepn" value="${keepN()}" inputmode="numeric" style="width:70px"> 일</label><button id="keepsv">저장</button><span class="note" id="keepst"></span></div>`}
   <h2>저장된 날짜</h2>${all.length?`<div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">요청 수</th><th>요청 시간대</th><th></th></tr></thead><tbody>
    ${all.slice().reverse().map(x=>{const q=metrics(x);return `<tr><td>${x} (${wd(x)})</td><td><span class="${stc(q.st)}">${q.st}</span></td><td class="n">${num(q.req)}</td><td>${hm(q.first)} ~ ${hm(q.last)}</td><td><button class="mini" data-del="${x}">지우기</button></td></tr>`}).join('')}</tbody></table></div>`:''}
   <div id="confirm"></div>
@@ -374,6 +376,7 @@ function vUpload(){
    `<p>자료는 claude.ai 저장소에 보관됩니다. 회사 PC 파일 버전에서 저장한 백업 파일을 여기로 불러올 수 있습니다.</p><div class="bar"><button id="bload">백업 파일 불러오기</button><input type="file" id="bfile" accept=".json" hidden><span class="note" id="bstat"></span></div>`}`}
 function afterUpload(){
   const f=$('#file'),dr=$('#drop');$('#pick').addEventListener('click',()=>f.click());
+  $('#keepsv')?.addEventListener('click',async()=>{const n=parseInt($('#keepn').value);if(!(n>=30)){$('#keepst').textContent='30일 이상으로 넣어 주세요.';return}try{await db.doc('config/main').set({...CFG,keep:n});$('#keepst').textContent='저장했습니다.'}catch(e){$('#keepst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}});
   f.addEventListener('change',()=>handleFiles([...f.files]));
   dr.addEventListener('dragover',e=>{e.preventDefault();dr.classList.add('over')});dr.addEventListener('dragleave',()=>dr.classList.remove('over'));
   dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('over');handleFiles([...e.dataTransfer.files])});
@@ -399,7 +402,7 @@ function findHdr(wb,fname){for(const n of wb.SheetNames){const aoa=XLSX.utils.sh
 async function handleFiles(files){
   if(!window.XLSX){ulog('엑셀 읽기 도구를 불러오지 못했습니다. 잠시 후 다시 시도하세요.');return}
   let xlog='';const out=[],rq=[];for(const fl of files){ulog(`${fl.name} 읽는 중… (${(fl.size/1048576).toFixed(1)}MB)`);
-    try{const buf=await fl.arrayBuffer();if(isRoute(new Uint8Array(buf))){ulog(`${fl.name}: 차량 경로 읽는 중…`);const rs=parseRoute(new TextDecoder('utf-8').decode(buf));if(!rs.length){ulog(`${fl.name}: 차량 경로를 읽지 못했습니다.`);return}rq.push(...rs);continue}
+    try{const buf=await fl.arrayBuffer();if(isRoute(new Uint8Array(buf))){ulog(`${fl.name}: 차량 경로 읽는 중…`);const rs=parseRoute(new TextDecoder('utf-8').decode(buf));if(!rs.length){ulog(`${fl.name}: 차량 경로를 읽지 못했습니다.`);return}const fc=fl.name.match(/(\d+)\s*호차/);if(fc&&rs.some(r=>r.car!==fc[1]+'호차')){ulog(`⚠ ${fl.name}: 파일 이름은 ${fc[1]}호차인데 안의 자료는 ${rs.map(r=>r.car).join(',')}입니다. 파일을 확인해 주세요. 저장하지 않았습니다.`);return}rq.push(...rs);continue}
       const names=XLSX.read(buf,{type:'array',bookSheets:true}).SheetNames.filter(n=>!/로우계산|노선표|주차표/.test(n));
       const wb=XLSX.read(buf,{type:'array',cellDates:true,sheets:names});
       const X=parseExtra(wb);if(X.n){ulog(`${fl.name}: 주간회의 파일의 기록·기준표를 저장하는 중…`);try{xlog+=await saveExtra(X)}catch(e){xlog+=`기록 저장 실패 (${e.code||e})\n`}}
@@ -476,7 +479,7 @@ async function ingest(sets,pre=''){
       for(const old of PARTS[d]||[]){if(+old.split('_')[1]>=np)await db.doc('days/'+old).delete()}
       log+=`${d}: 새로 ${neu}줄${chg?`, 바뀐 ${chg}줄`:''} 저장 → 이 날 모두 ${rows.length}줄 (겹친 ${nd[d].size-neu-chg}줄은 한 번만)\n`}catch(e){log+=`${d}: 저장하지 못했습니다 (${e.code||e})\n`}
     ulog(log)}
-  const ks=Object.keys(nd).sort();log+=log.includes('저장하지 못했습니다')?'⚠ 일부 날짜를 저장하지 못했습니다. 괄호 안 문구를 알려 주세요.':/새로 \d/.test(log)?'끝났습니다. 대시보드가 새 자료로 바뀌었습니다.':`⚠ 새로 저장한 자료가 없습니다. 이 파일의 자료(${ks[0]} ~ ${ks[ks.length-1]})는 이미 모두 들어 있습니다. 오늘 새로 받은 원본을 올려 주세요.`;ulog(log);const last=Object.keys(nd).sort().pop();if(last>= (cur||''))cur=last}
+  const ks=Object.keys(nd).sort();log+=log.includes('저장하지 못했습니다')?'⚠ 일부 날짜를 저장하지 못했습니다. 괄호 안 문구를 알려 주세요.':/새로 \d/.test(log)?'끝났습니다. 대시보드가 새 자료로 바뀌었습니다.':`⚠ 새로 저장한 자료가 없습니다. 이 파일의 자료(${ks[0]} ~ ${ks[ks.length-1]})는 이미 모두 들어 있습니다. 오늘 새로 받은 원본을 올려 주세요.`;ulog(log);const last=Object.keys(nd).sort().pop();if(last>= (cur||''))cur=last;try{const a=await archiveOld();if(a)ulog(log+'\n'+a)}catch{}}
 
 function vSet(){return `<h1>기준값</h1><p>판정 기준과 배점을 바꾸면 모든 날짜의 점수가 바로 다시 계산됩니다.</p>
   <h2>지표별 기준</h2><div class="scroll"><table class="set"><thead><tr><th>지표</th><th>방향</th><th>좋음 기준</th><th>주의 기준</th><th>배점</th></tr></thead><tbody>
@@ -523,7 +526,7 @@ const wy=s=>String(ds(add(s,3)).getFullYear()).slice(2);
 function wname(s){const ns=Object.keys(HIST.weeks).filter(k=>k>=s&&k<=add(s,6)).sort().map(k=>HIST.weeks[k].n).filter(Boolean);if(ns.length)return ns.join(' · ');const th=ds(add(s,3));return `${th.getMonth()+1}월 ${Math.ceil(th.getDate()/7)}주차`}
 function lastD(){const a=days(),h=Object.keys(HIST.days).sort();return [a[a.length-1],h[h.length-1]].filter(Boolean).sort().pop()||null}
 function firstD(){const a=days(),h=Object.keys(HIST.days).sort();return [a[0],h[0]].filter(Boolean).sort()[0]||null}
-function dayB(d){if(DAYS[d]){const m=metrics(d);return{src:'raw',done:m.done,pax:m.pax,bul:m.bul}}const h=HIST.days[d];return h?{src:'hist',done:h[0]||0,pax:h[1]||0,bul:h[2]||0}:null}
+function dayB(d){if(hasD(d)){const m=metrics(d);return{src:'raw',done:m.done,pax:m.pax,bul:m.bul}}const h=HIST.days[d];return h?{src:'hist',done:h[0]||0,pax:h[1]||0,bul:h[2]||0}:null}
 function WS(s){
   if(WC[s])return WC[s];
   const L=lastD(),e=add(s,6),upto=e>L?L:e,xs=[];for(let x=s;x<=upto;x=add(x,1))xs.push(x);
@@ -702,19 +705,19 @@ function vPeriod(){
   <h2>보고용 문장</h2><div class="report" id="prep">${esc(perReport(me,kind))}</div><div class="bar" style="margin-top:8px"><button id="pcopy">복사하기</button><span class="note" id="pstat"></span></div>
   <h2>${kind==='week'?'주별':'월별'} 추이</h2><div id="ch-p"></div><div class="legend"><span><i style="background:var(--tl)"></i>정상일 하루 평균 요청</span><span><i style="background:var(--bad)"></i>실질실패율 (오른쪽 눈금)</span></div>
   <h2>${kind==='week'?'주별':'월별'} 성적표</h2><div class="scroll"><table><thead><tr><th>기간</th><th>상태</th><th class="n">운행일</th><th class="n">하루 평균 요청</th><th class="n">운행완료</th><th class="n">실질실패율</th><th class="n">배차불가</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">평균점수</th><th>등급</th><th></th></tr></thead><tbody>
-  ${P.slice().reverse().map(p=>`<tr class="${p===me?'me':''}"><td>${esc(p.label)}</td><td><span class="chip ${p.partial?'st-집계중':'st-정상'}">${p.partial?'진행 중':'마감'}</span></td><td class="n">${p.op}</td><td class="n">${p.okreq==null?'-':num(p.okreq)}</td><td class="n">${num(p.done)}</td><td class="n">${pct(p.rfr)}</td><td class="n">${num(p.bul)}</td><td class="n">${pct(p.satr,0)}</td><td class="n">${p.wait??'-'}</td><td class="n">${p.avg??'-'}</td><td><span class="chip ${p.g?'g'+p.g:''}">${p.g??'-'}</span></td><td>${p===me?'':`<button class="mini" data-go="${p.xs.filter(x=>DAYS[x]).pop()||p.start}">보기</button>`}</td></tr>`).join('')}</tbody></table></div>
+  ${P.slice().reverse().map(p=>`<tr class="${p===me?'me':''}"><td>${esc(p.label)}</td><td><span class="chip ${p.partial?'st-집계중':'st-정상'}">${p.partial?'진행 중':'마감'}</span></td><td class="n">${p.op}</td><td class="n">${p.okreq==null?'-':num(p.okreq)}</td><td class="n">${num(p.done)}</td><td class="n">${pct(p.rfr)}</td><td class="n">${num(p.bul)}</td><td class="n">${pct(p.satr,0)}</td><td class="n">${p.wait??'-'}</td><td class="n">${p.avg??'-'}</td><td><span class="chip ${p.g?'g'+p.g:''}">${p.g??'-'}</span></td><td>${p===me?'':`<button class="mini" data-go="${p.xs.filter(hasD).pop()||p.start}">보기</button>`}</td></tr>`).join('')}</tbody></table></div>
   <h2>${esc(me.label)} 날짜별</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">실질요청</th><th class="n">실질실패율</th><th class="n">노쇼율</th><th class="n">취소율</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>
   ${me.xs.map(x=>{const q=metrics(x);return `<tr class="${x===cur?'me':''}"><td>${md(x)} (${wd(x)})</td><td><span class="${stc(q.st)}">${q.st}</span></td><td class="n">${num(q.req)}</td><td class="n">${num(q.rreq)}</td><td class="n">${pct(q.rfr)}</td><td class="n">${pct(q.ns_r)}</td><td class="n">${pct(q.cc_r)}</td><td class="n">${pct(q.satr,0)}</td><td class="n">${q.wait??'-'}</td><td class="n">${q.score??''}</td><td><span class="chip ${gcls(q)}">${esc(q.grade)}</span></td></tr>`}).join('')}</tbody></table></div>`}
 function afterPeriod(){if(!cur)return;const P=periods(PER).slice(-12);
   
   bars($('#ch-p'),P.map(p=>PER==='week'?md(p.start)+(p.partial?'*':''):(+p.k.slice(5))+'월'+(p.partial?'*':'')),[{n:'하루 평균 요청',c:'var(--tl)',v:P.map(p=>p.okreq)}],{h:240,line:{c:'var(--bad)',v:P.map(p=>p.rfr)}});
   $('#pcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#prep').textContent);$('#pstat').textContent='복사했습니다.'}catch{$('#pstat').textContent='복사가 막혀 있습니다. 문장을 길게 눌러 직접 복사하세요.'}});
-  document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{cur=b.dataset.go;if(!DAYS[cur])cur=days().filter(x=>x<=cur).pop()||days()[0];render()}))}
+  document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{cur=b.dataset.go;if(!hasD(cur))cur=days().filter(x=>x<=cur).pop()||days()[0];render()}))}
 
 // ---------- 기사·차량 (차량이동경로 + 근무표) ----------
 let SCH={}, DRS={}, DRV={}, DRVL={}, VLOG={}, VBASE={}, dcur=null;
 const VK=['경정비','타이어','고장','사고','세차·점검','기타'];
-const DVDEF={stop:15,good:95,ok:85};
+const DVDEF={stop:15,good:95,ok:85,acc:8,sp1:2,sp2:4,h1:1.5,h2:3,hi:30};
 const dvc=()=>({...DVDEF,...(CFG.dv||{})});
 const carSort=(a,b)=>a.localeCompare(b,'ko',{numeric:true});
 const mm=x=>x==null?'-':`${String(Math.floor(x/60)%24).padStart(2,'0')}:${String(Math.round(x)%60).padStart(2,'0')}`;
@@ -729,16 +732,23 @@ function parseRoute(text){
   for(const r of text.split(/<tr[^>]*>/i)){const c=[...r.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m=>m[1].replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').trim());if(!c.length)continue;
     if(!H){const h=c.map(hnorm);if(h.includes('측위시간'))H={n:h.indexOf('차량명'),no:h.indexOf('차량번호'),t:h.indexOf('측위시간'),la:h.indexOf('위도'),lo:h.indexOf('경도'),st:h.indexOf('상태'),sp:h.indexOf('속도(km/h)')};continue}
     const t=normDT(c[H.t]);if(!t)continue;const car=(c[H.n]||'').trim()||'?';const o=out[t.d+'_'+car]??={d:t.d,car,no:c[H.no]||'',pts:[]};
-    const la=parseFloat(c[H.la]),lo=parseFloat(c[H.lo]);o.pts.push([t.s,isNaN(la)?null:la,isNaN(lo)?null:lo,hnorm(c[H.st])])}
+    const la=parseFloat(c[H.la]),lo=parseFloat(c[H.lo]),sp=parseFloat(c[H.sp]);o.pts.push([t.s,isNaN(la)?null:la,isNaN(lo)?null:lo,hnorm(c[H.st]),isNaN(sp)?0:sp])}
   return Object.values(out).filter(o=>o.pts.length>20).map(finRoute)}
 function finRoute(o){const P=o.pts.sort((a,b)=>a[0]-b[0]);const t0=P[0][0],t1=P[P.length-1][0],m0=Math.floor(t0/60),n=Math.floor(t1/60)-m0+1;
-  const mv=new Array(n).fill(0),dm=new Array(n).fill(0),ev=[],gp=[];let vN=0,last=null,pt=null;
-  for(const p of P){const [s,la,lo,st]=p;if(pt!=null&&s-pt>180)gp.push([pt,s]);pt=s;
-    const k=EVC[st];if(k)ev.push([s,k]);else if(st==='경유지변경')vN++;
+  const mv=new Array(n).fill(0),dm=new Array(n).fill(0),ev=[],gp=[],spd=[],hs=[],stay=[];let vN=0,last=null,pt=null,ep=null,hk=null,an=null,sa=0,so=0,sn=0;const TH=DVDEF.acc,r5=x=>Math.round(x*1e5)/1e5;
+  const endStay=e=>{if(an&&e-an[0]>=180)stay.push([an[0],e,r5(sa/sn),r5(so/sn)]);an=null};
+  for(const p of P){const [s,la,lo,st,v]=p;if(pt!=null&&s-pt>180)gp.push([pt,s]);pt=s;
+    const k=EVC[st];if(k)ev.push(k==='A'&&last?[s,k,r5(last[1]),r5(last[2])]:[s,k]);else if(st==='경유지변경')vN++;
     if(la==null)continue;
-    if(last){const dt=s-last[0];if(dt>0&&dt<=60){const d=hv(last[1],last[2],la,lo);if(d/dt<=40){const i=Math.floor(last[0]/60)-m0;dm[i]+=d;if(d/dt>1.5)mv[i]+=dt}}}
+    if(last){const dt=s-last[0];
+      if(dt>0&&dt<=60){const d=hv(last[1],last[2],la,lo);if(d/dt<=40){const i=Math.floor(last[0]/60)-m0;dm[i]+=d;if(d/dt>1.5)mv[i]+=dt}}
+      if(dt>0&&dt<=10){const u=last[4];if(u>=25){if(!ep||last[0]-ep[1]>10){ep=[last[0],last[0],0,0,0,0,0];spd.push(ep)}ep[1]=s;ep[2]=Math.max(ep[2],u,v);ep[3+(u>=50?3:u>=40?2:u>=30?1:0)]+=dt}}
+      if(dt>0&&dt<=4){const a=(v-last[4])/dt,kk=a>=TH?'a':a<=-TH?'d':null;if(kk){if(hk&&hk[1]===kk&&last[0]-hk[3]<=4){hk[3]=s;hk[2]=Math.max(hk[2],Math.round(Math.abs(a)))}else{hk=[last[0],kk,Math.round(Math.abs(a)),s];hs.push(hk)}}}}
+    if(an&&hv(an[1],an[2],la,lo)>40)endStay(last?last[0]:s);
+    if(!an){an=[s,la,lo];sa=so=sn=0}sa+=la;so+=lo;sn++;
     last=p}
-  return{d:o.d,car:o.car,no:o.no,t0,t1,m0,mv,dm:dm.map(Math.round),ev,gp,vN,np:P.length}}
+  endStay(last?last[0]:t1);
+  return{d:o.d,car:o.car,no:o.no,t0,t1,m0,mv,dm:dm.map(Math.round),ev,gp,vN,np:P.length,spd,hs:hs.map(h=>h.slice(0,3)),stay,v:2}}
 // minute states: o 배차가능, r 휴식, m 식사, x 신호없음(앱·단말 꺼짐), p 시작 전
 const STC={o:'var(--tl)',r:'#e0a43a',m:'#c98a1c',x:'var(--bad)',p:'#b9bec6'};
 const STN={o:'배차 가능',r:'휴식',m:'식사',x:'신호 없음',p:'운행 시작 전'};
@@ -750,13 +760,19 @@ function stOf(r){if(r._st)return r._st;const n=r.mv.length,st=new Array(n),act=n
   for(let i=0;i<=n;i++){const still=i<n&&st[i]==='o'&&Math.min(60,r.mv[i])<10&&!act[i];if(still){if(s0==null)s0=i}else if(s0!=null){if(i-s0>=th)stops.push([r.m0+s0,r.m0+i]);s0=null}}
   return r._st={st,act,stops}}
 // stats for absolute minute range [a,b)
-function seg(r,a,b){const z={len:Math.max(0,b-a),o:0,r:0,m:0,x:0,p:0,n:0,mv:0,dm:0,A:0,C:0,fo:null,lo:null,stops:[]};if(!r){z.n=z.len;return z}
+function seg(r,a,b){const z={len:Math.max(0,b-a),o:0,r:0,m:0,x:0,p:0,n:0,mv:0,dm:0,A:0,C:0,fo:null,lo:null,stops:[],sp:[0,0,0,0],spn:0,spx:0,ha:0,hd:0,v2:false};if(!r){z.n=z.len;return z}
   const {st}=stOf(r);for(let t=a;t<b;t++){const i=t-r.m0;if(i<0||i>=st.length){z.n++;continue}z[st[i]]++;z.mv+=Math.min(60,r.mv[i]);z.dm+=r.dm[i];if(st[i]==='o'){if(z.fo==null)z.fo=t;z.lo=t}}
   for(const [s,k] of r.ev){const t=s/60;if(t>=a&&t<b){if(k==='A')z.A++;if(k==='C')z.C++}}
+  z.sp=[0,0,0,0];z.spn=0;z.spx=0;z.ha=0;z.hd=0;z.v2=!!r.spd;for(const q of r.spd||[]){const t=q[0]/60;if(t>=a&&t<b){z.spn++;z.spx=Math.max(z.spx,q[2]);for(let j=0;j<4;j++)z.sp[j]+=q[3+j]}}
+  for(const [s,k] of r.hs||[]){const t=s/60;if(t>=a&&t<b){if(k==='a')z.ha++;else z.hd++}}
   for(const [s,e] of stOf(r).stops){const x=Math.max(s,a),y=Math.min(e,b);if(y-x>=Math.min(dvc().stop,e-s))z.stops.push([x,y])}
   return z}
 function carDay(r){const z=seg(r,r.m0,r.m0+r.mv.length);const A=r.ev.filter(e=>e[1]==='A'),S=r.ev.find(e=>e[1]==='S');
   return{car:r.car,no:r.no,on:r.t0,off:r.t1,start:S?S[0]:null,fa:A.length?A[0][0]:null,la:A.length?A[A.length-1][0]:null,z}}
+function styleOf(mvSec,sp,h,v2){if(!v2)return{j:'-'};const C=dvc(),mh=mvSec/3600,all=sp[0]+sp[1]+sp[2]+sp[3],p=mvSec?all/mvSec*100:0,hi=sp[2]+sp[3],hr=mh?h/mh:0;
+  const lv=[p<C.sp1?0:p<C.sp2?1:2,hi<C.hi?0:hi<C.hi*4?1:2,hr<C.h1?0:hr<C.h2?1:2];const w=Math.max(...lv);return{j:w===0?'안전':w===1?'보통':'주의',p,hi,hr,lv}}
+const scl=j=>j==='안전'?'gA':j==='보통'?'gC':j==='주의'?'gD':'';
+const sec2=x=>x>=60?`${Math.floor(x/60)}분 ${x%60?x%60+'초':''}`.trim():x?`${x}초`:'-';
 function mergeBlocks(L){const b=L.map(x=>[...x]).sort((p,q)=>p[1]-q[1]),o=[];for(const x of b){const y=o[o.length-1];if(y&&y[0]===x[0]&&x[1]<=y[2])y[2]=Math.max(y[2],x[2]);else o.push(x)}return o}
 function dayCalc(d){
   const recs=DRV[d]||{},sc=SCH[d]?.cars||{},cars={},drv={},brk=[];
@@ -769,7 +785,7 @@ function dayCalc(d){
         if(r){const {st}=stOf(r);const off=t=>{const i=t-r.m0;return i<0||i>=st.length||st[i]!=='o'};let f=null,l=null;for(let t=s;t<e;t++)if(off(t)){if(f==null)f=t;l=t}
           if(f!=null){let a=f,z=l+1;while(a>s-120&&off(a-1))a--;while(z<e+180&&off(z))z++;x.rs=a;x.re=z;x.early=Math.max(0,s-a);x.late=Math.max(0,z-e);x.used=z-a}}
         brk.push(x);return}
-      const z=seg(r,s,e);const o=drv[nm]??={nm,inT:null,outT:null,cars:[],blocks:[],sched:0,on:0,late:0,early:0,rest:0,x:0,p:0,mv:0,dm:0,A:0,C:0,stops:[],done:0,pax:0,bE:0,bL:0,bN:0};
+      const z=seg(r,s,e);const o=drv[nm]??={nm,inT:null,outT:null,cars:[],blocks:[],sched:0,on:0,late:0,early:0,rest:0,x:0,p:0,mv:0,dm:0,A:0,C:0,stops:[],done:0,pax:0,bE:0,bL:0,bN:0,sp:[0,0,0,0],spn:0,spx:0,ha:0,hd:0,v2:false};
       if(!o.cars.includes(car))o.cars.push(car);
       const prevOther=bi===0||B[bi-1][0]!==nm,nextOther=bi===B.length-1||B[bi+1][0]!==nm;
       let late=0,early=0;if(r){const {st}=stOf(r);const on=t=>{const i=t-r.m0;return i>=0&&i<st.length&&st[i]==='o'};
@@ -777,16 +793,16 @@ function dayCalc(d){
         if(nextOther){let l=null;for(let t=e-1;t>=s;t--)if(on(t)){l=t+1;break}early=l==null?0:e-l}}
       else late=e-s;
       if(z.fo!=null){if(o.inT==null||z.fo<o.inT)o.inT=z.fo;if(o.outT==null||z.lo+1>o.outT)o.outT=z.lo+1}
-      o.blocks.push({car,s,e,on:z.o,late,early});o.sched+=z.len;o.on+=z.o;o.late+=late;o.early+=early;o.rest+=z.r+z.m;o.x+=z.x+z.n;o.p+=z.p;o.mv+=z.mv;o.dm+=z.dm;o.A+=z.A;o.C+=z.C;o.stops.push(...z.stops.map(q=>[car,...q]));
+      o.blocks.push({car,s,e,on:z.o,late,early});o.sched+=z.len;o.on+=z.o;o.late+=late;o.early+=early;o.rest+=z.r+z.m;o.x+=z.x+z.n;o.p+=z.p;o.mv+=z.mv;o.dm+=z.dm;o.A+=z.A;o.C+=z.C;o.stops.push(...z.stops.map(q=>[car,...q]));for(let j=0;j<4;j++)o.sp[j]+=z.sp[j];o.spn+=z.spn;o.spx=Math.max(o.spx,z.spx);o.ha+=z.ha;o.hd+=z.hd;o.v2=o.v2||z.v2;
       for(const [t,p] of done[car]||[])if(t>=s&&t<e){o.done++;o.pax+=p}});}
   for(const x of brk){const o=drv[x.nm];if(o){o.bE+=x.early;o.bL+=x.late;o.bN++}}
-  const iss=(VLOG[d]?.items||[]);for(const c of Object.values(cars)){const I=iss.filter(x=>x.car===c.car),z=c.z,sm=z.stops.reduce((s,q)=>s+q[1]-q[0],0);c.iss=I;
+  const iss=(VLOG[d]?.items||[]);for(const c of Object.values(cars)){const I=iss.filter(x=>x.car===c.car),z=c.z,sm=z.stops.reduce((s,q)=>s+q[1]-q[0],0);c.iss=I;c.sty=styleOf(z.mv,z.sp,z.ha+z.hd,z.v2);
     c.j=I.some(x=>/고장|사고|타이어/.test(x.k))||z.x>=30||z.stops.length>=3||sm>=60?'주의':I.length||z.x>=10||z.stops.length?'보통':'좋음'}
-  const C=dvc();for(const o of Object.values(drv)){o.fid=o.sched?o.on/o.sched:null;o.j=o.fid==null?'-':o.fid*100>=C.good?'좋음':o.fid*100>=C.ok?'보통':'주의';o.loss=o.sched-o.on}
+  const C=dvc();for(const o of Object.values(drv)){o.fid=o.sched?o.on/o.sched:null;o.sty=styleOf(o.mv,o.sp,o.ha+o.hd,o.v2);o.j=o.fid==null?'-':o.fid*100>=C.good?'좋음':o.fid*100>=C.ok?'보통':'주의';o.loss=o.sched-o.on}
   return{cars,drv,brk,off:SCH[d]?.off||[]}}
 function drsOf(d){const k=dayCalc(d),r={d,cars:{},drv:{}};
-  for(const [c,x] of Object.entries(k.cars))r.cars[c]={j:x.j,on:x.on,off:x.off,mv:Math.round(x.z.mv/60),km:+km1(x.z.dm),A:x.z.A,o:x.z.o,rest:x.z.r+x.z.m,x:x.z.x,st:x.z.stops.length,stm:x.z.stops.reduce((s,q)=>s+q[1]-q[0],0)};
-  for(const [n,o] of Object.entries(k.drv))r.drv[n]={j:o.j,in:o.inT,out:o.outT,cars:o.cars,sched:o.sched,on:o.on,late:o.late,early:o.early,rest:o.rest,x:o.x,mv:Math.round(o.mv/60),km:+km1(o.dm),A:o.A,done:o.done,st:o.stops.length,stm:o.stops.reduce((s,q)=>s+q[2]-q[1],0),bE:o.bE,bL:o.bL,bN:o.bN};
+  for(const [c,x] of Object.entries(k.cars))r.cars[c]={sty:x.sty.j,sp:x.z.sp,spn:x.z.spn,spx:x.z.spx,ha:x.z.ha,hd:x.z.hd,j:x.j,on:x.on,off:x.off,mv:Math.round(x.z.mv/60),km:+km1(x.z.dm),A:x.z.A,o:x.z.o,rest:x.z.r+x.z.m,x:x.z.x,st:x.z.stops.length,stm:x.z.stops.reduce((s,q)=>s+q[1]-q[0],0)};
+  for(const [n,o] of Object.entries(k.drv))r.drv[n]={sty:o.sty.j,sp:o.sp,spn:o.spn,spx:o.spx,ha:o.ha,hd:o.hd,j:o.j,in:o.inT,out:o.outT,cars:o.cars,sched:o.sched,on:o.on,late:o.late,early:o.early,rest:o.rest,x:o.x,mv:Math.round(o.mv/60),km:+km1(o.dm),A:o.A,done:o.done,st:o.stops.length,stm:o.stops.reduce((s,q)=>s+q[2]-q[1],0),bE:o.bE,bL:o.bL,bN:o.bN};
   r.off=k.off;return r}
 async function saveDrs(d){await loadDrv(d);await db.doc('drs/'+d).set(drsOf(d))}
 async function loadDrv(d){if(DRVL[d])return;if(db?.fetchPre){const r=await db.fetchPre('drv/'+d+'_');for(const [,v] of r)(DRV[v.d]??={})[v.car]=v}DRVL[d]=true}
@@ -841,8 +857,8 @@ function vDriver(){if(!DD().length)return noRoute();const bar=dBar();if(needDrv(
   for(const b of k.brk)if(b.early>=5||b.late>=5)chk.push(`<b>${esc(b.nm||b.car)}</b> ${esc(b.car)} 비상대기 ${mm(b.s)}~${mm(b.e)} → 실제 ${mm(b.rs)}~${mm(b.re)}${b.early>=5?` · ${b.early}분 일찍 쉼`:''}${b.late>=5?` · ${b.late}분 늦게 복귀`:''}`);
   const jc=jcl;
   return bar+head+`<h2>확인할 점</h2>${chk.length?`<ul>${chk.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="okb">✔ 근무표와 다르게 쉬거나 멈춘 기사님이 없습니다.</div>'}
-  <h2>기사별 정리</h2><div class="scroll"><table><thead><tr><th>기사</th><th>호차</th><th>출근</th><th>퇴근</th><th class="n">근무 예정</th><th class="n">실제 배차 가능</th><th class="n">지킨 비율</th><th>평가</th><th class="n">늦게 시작</th><th class="n">일찍 끝냄</th><th class="n">근무 중 휴식</th><th class="n">신호 없음</th><th class="n">이동시간</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">운행 완료</th><th class="n">비상대기 초과</th></tr></thead><tbody>
-  ${D.map(o=>`<tr><td><b>${esc(o.nm)}</b></td><td>${o.cars.map(esc).join(', ')}</td><td>${mm(o.inT)}</td><td>${mm(o.outT)}</td><td class="n">${dur(o.sched)}</td><td class="n">${dur(o.on)}</td><td class="n"><b>${pct(o.fid,0)}</b></td><td><span class="chip ${jc(o.j)}">${o.j}</span></td><td class="n">${o.late?o.late+'분':'-'}</td><td class="n">${o.early?o.early+'분':'-'}</td><td class="n">${o.rest?dur(o.rest):'-'}</td><td class="n">${o.x?dur(o.x):'-'}</td><td class="n">${dur(o.mv/60)}</td><td class="n">${km1(o.dm)}km</td><td class="n">${num(o.A)}</td><td class="n">${DAYS[dcur]?num(o.done):'-'}</td><td class="n">${o.bN?(o.bE+o.bL?`${o.bE+o.bL}분`:'0분'):'-'}</td></tr>`).join('')}</tbody></table></div>
+  <h2>기사별 정리</h2><div class="scroll"><table><thead><tr><th>기사</th><th>호차</th><th>출근</th><th>퇴근</th><th class="n">근무 예정</th><th class="n">실제 배차 가능</th><th class="n">지킨 비율</th><th>평가</th><th class="n">늦게 시작</th><th class="n">일찍 끝냄</th><th class="n">근무 중 휴식</th><th class="n">신호 없음</th><th class="n">이동시간</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">운행 완료</th><th class="n">비상대기 초과</th><th>운전 습관</th></tr></thead><tbody>
+  ${D.map(o=>`<tr><td><b>${esc(o.nm)}</b></td><td>${o.cars.map(esc).join(', ')}</td><td>${mm(o.inT)}</td><td>${mm(o.outT)}</td><td class="n">${dur(o.sched)}</td><td class="n">${dur(o.on)}</td><td class="n"><b>${pct(o.fid,0)}</b></td><td><span class="chip ${jc(o.j)}">${o.j}</span></td><td class="n">${o.late?o.late+'분':'-'}</td><td class="n">${o.early?o.early+'분':'-'}</td><td class="n">${o.rest?dur(o.rest):'-'}</td><td class="n">${o.x?dur(o.x):'-'}</td><td class="n">${dur(o.mv/60)}</td><td class="n">${km1(o.dm)}km</td><td class="n">${num(o.A)}</td><td class="n">${DAYS[dcur]?num(o.done):'-'}</td><td class="n">${o.bN?(o.bE+o.bL?`${o.bE+o.bL}분`:'0분'):'-'}</td><td><a href="#style"><span class="chip ${scl(o.sty.j)}">${o.sty.j}</span></a></td></tr>`).join('')}</tbody></table></div>
   ${k.off.length?`<p><b>연차·휴무:</b> ${k.off.map(esc).join(', ')}</p>`:''}
   <p class="note">출근·퇴근 = 근무표 시간 안에서 처음·마지막으로 ‘배차 가능’이었던 시각. 지킨 비율 = 근무표 시간 중 ‘배차 가능’이었던 비율 (${C.good}% 이상 좋음, ${C.ok}% 이상 보통). 근무 중 휴식 = 근무시간 안에 앱을 휴식·식사로 바꿔 둔 시간. 신호 없음 = 근무시간인데 앱·단말기 신호가 없던 시간. 운행 완료는 그날 배차요청 원본을 올렸을 때만 나옵니다.</p>
   <h2>비상대기(쉬는 시간) 지킴</h2>${k.brk.length?`<div class="scroll"><table><thead><tr><th>호차</th><th>기사</th><th>예정</th><th>실제로 쉰 때</th><th class="n">쉰 시간</th><th class="n">일찍 쉼</th><th class="n">늦게 복귀</th><th>판정</th></tr></thead><tbody>
@@ -854,13 +870,13 @@ function vDPer(){const all=[...new Set([...Object.keys(DRS),...Object.keys(SCH)]
   const kind=S.dpk||'week',key=d=>kind==='week'?add(d,-((ds(d).getDay()+6)%7)):d.slice(0,7);
   const ks=[...new Set(all.map(key))].sort();const cur2=S.dpp&&ks.includes(S.dpp)?S.dpp:ks[ks.length-1];
   const xs=all.filter(d=>key(d)===cur2),lab=k=>kind==='week'?`${md(k)}(월) 주`:`${+k.slice(0,4)}년 ${+k.slice(5)}월`;
-  const A={},CA={},mk=n=>A[n]??={nm:n,lv:0,days:0,cars:new Set(),sched:0,on:0,late:0,early:0,rest:0,x:0,mv:0,km:0,A:0,done:0,st:0,stm:0,b:0,g:{좋음:0,보통:0,주의:0}};
-  for(const d of xs){for(const n of SCH[d]?.off||[])mk(n).lv++;for(const [n,o] of Object.entries(DRS[d]?.drv||{})){const a=mk(n);if(o.j&&a.g[o.j]!=null)a.g[o.j]++;const _u={nm:n,days:0,cars:new Set(),sched:0,on:0,late:0,early:0,rest:0,x:0,mv:0,km:0,A:0,done:0,st:0,stm:0,b:0};a.days++;o.cars.forEach(c=>a.cars.add(c));for(const f of['sched','on','late','early','rest','x','mv','km','A','done','st','stm'])a[f]+=o[f]||0;a.b+=(o.bE||0)+(o.bL||0)}
+  const A={},CA={},mk=n=>A[n]??={nm:n,sp:[0,0,0,0],spn:0,ha:0,hd:0,sv:false,lv:0,days:0,cars:new Set(),sched:0,on:0,late:0,early:0,rest:0,x:0,mv:0,km:0,A:0,done:0,st:0,stm:0,b:0,g:{좋음:0,보통:0,주의:0}};
+  for(const d of xs){for(const n of SCH[d]?.off||[])mk(n).lv++;for(const [n,o] of Object.entries(DRS[d]?.drv||{})){const a=mk(n);if(o.j&&a.g[o.j]!=null)a.g[o.j]++;if(o.sp){a.sv=true;for(let j=0;j<4;j++)a.sp[j]+=o.sp[j];a.spn+=o.spn;a.ha+=o.ha;a.hd+=o.hd}const _u={nm:n,days:0,cars:new Set(),sched:0,on:0,late:0,early:0,rest:0,x:0,mv:0,km:0,A:0,done:0,st:0,stm:0,b:0};a.days++;o.cars.forEach(c=>a.cars.add(c));for(const f of['sched','on','late','early','rest','x','mv','km','A','done','st','stm'])a[f]+=o[f]||0;a.b+=(o.bE||0)+(o.bL||0)}
     for(const [c,o] of Object.entries(DRS[d]?.cars||{})){const a=CA[c]??={car:c,g:{좋음:0,보통:0,주의:0},days:0,mv:0,km:0,A:0,o:0,rest:0,x:0,st:0};a.days++;if(o.j&&a.g[o.j]!=null)a.g[o.j]++;for(const f of['mv','km','A','o','rest','x','st'])a[f]+=o[f]||0}}
   const C=dvc(),L=Object.values(A).sort((p,q)=>(p.sched?p.on/p.sched:2)-(q.sched?q.on/q.sched:2));
   return `<div class="bar"><button class="${kind==='week'?'pri':''}" data-dk="week">주간</button><button class="${kind==='month'?'pri':''}" data-dk="month">월간</button><select id="dpsel" aria-label="기간 선택">${ks.slice().reverse().map(k=>`<option value="${k}" ${k===cur2?'selected':''}>${lab(k)}</option>`).join('')}</select><span class="sp"></span><span class="note">경로 자료 ${xs.length}일</span></div>
-  <h1>${lab(cur2)} 기사별 정리</h1><div class="scroll"><table><thead><tr><th>기사</th><th class="n">근무일</th><th class="n">연차·휴무</th><th>일일 평가 (좋음/보통/주의)</th><th>호차</th><th class="n">근무 예정</th><th class="n">실제 배차 가능</th><th class="n">지킨 비율</th><th>판정</th><th class="n">늦게 시작</th><th class="n">일찍 끝냄</th><th class="n">근무 중 휴식</th><th class="n">신호 없음</th><th class="n">비상대기 초과</th><th class="n">오래 멈춤</th><th class="n">이동시간</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">하루 평균 이동</th></tr></thead><tbody>
-  ${L.map(a=>{const f=a.sched?a.on/a.sched:null,j=f==null?'-':f*100>=C.good?'좋음':f*100>=C.ok?'보통':'주의';return `<tr><td><b>${esc(a.nm)}</b></td><td class="n">${a.days}</td><td class="n">${a.lv?a.lv+'일':'-'}</td><td>${a.g.좋음}/${a.g.보통}/<b class="${a.g.주의?'bad':''}">${a.g.주의}</b></td><td>${[...a.cars].sort(carSort).map(esc).join(', ')}</td><td class="n">${dur(a.sched)}</td><td class="n">${dur(a.on)}</td><td class="n"><b>${pct(f,0)}</b></td><td><span class="chip ${j==='좋음'?'gA':j==='보통'?'gC':j==='주의'?'gD':''}">${j}</span></td><td class="n">${a.late}분</td><td class="n">${a.early}분</td><td class="n">${dur(a.rest)}</td><td class="n">${dur(a.x)}</td><td class="n">${a.b}분</td><td class="n">${a.st}번 · ${dur(a.stm)}</td><td class="n">${dur(a.mv)}</td><td class="n">${a.km.toFixed(1)}km</td><td class="n">${num(a.A)}</td><td class="n">${a.days?dur(a.mv/a.days):'-'}</td></tr>`}).join('')||'<tr><td colspan="19">이 기간에는 근무표가 들어간 날이 없습니다.</td></tr>'}</tbody></table></div>
+  <h1>${lab(cur2)} 기사별 정리</h1><div class="scroll"><table><thead><tr><th>기사</th><th class="n">근무일</th><th class="n">연차·휴무</th><th>일일 평가 (좋음/보통/주의)</th><th>호차</th><th class="n">근무 예정</th><th class="n">실제 배차 가능</th><th class="n">지킨 비율</th><th>판정</th><th class="n">늦게 시작</th><th class="n">일찍 끝냄</th><th class="n">근무 중 휴식</th><th class="n">신호 없음</th><th class="n">비상대기 초과</th><th class="n">오래 멈춤</th><th class="n">이동시간</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">하루 평균 이동</th><th>운전 습관</th><th class="n">과속 횟수</th><th class="n">40km 이상</th><th class="n">급가속·급감속</th></tr></thead><tbody>
+  ${L.map(a=>{const sy=styleOf(a.mv*60,a.sp,a.ha+a.hd,a.sv);const f=a.sched?a.on/a.sched:null,j=f==null?'-':f*100>=C.good?'좋음':f*100>=C.ok?'보통':'주의';return `<tr><td><b>${esc(a.nm)}</b></td><td class="n">${a.days}</td><td class="n">${a.lv?a.lv+'일':'-'}</td><td>${a.g.좋음}/${a.g.보통}/<b class="${a.g.주의?'bad':''}">${a.g.주의}</b></td><td>${[...a.cars].sort(carSort).map(esc).join(', ')}</td><td class="n">${dur(a.sched)}</td><td class="n">${dur(a.on)}</td><td class="n"><b>${pct(f,0)}</b></td><td><span class="chip ${j==='좋음'?'gA':j==='보통'?'gC':j==='주의'?'gD':''}">${j}</span></td><td class="n">${a.late}분</td><td class="n">${a.early}분</td><td class="n">${dur(a.rest)}</td><td class="n">${dur(a.x)}</td><td class="n">${a.b}분</td><td class="n">${a.st}번 · ${dur(a.stm)}</td><td class="n">${dur(a.mv)}</td><td class="n">${a.km.toFixed(1)}km</td><td class="n">${num(a.A)}</td><td class="n">${a.days?dur(a.mv/a.days):'-'}</td><td><span class="chip ${scl(sy.j)}">${sy.j}</span></td><td class="n">${a.sv?a.spn+'번':'-'}</td><td class="n">${a.sv?sec2(a.sp[2]+a.sp[3]):'-'}</td><td class="n">${a.sv?a.ha+' · '+a.hd:'-'}</td></tr>`}).join('')||'<tr><td colspan="23">이 기간에는 근무표가 들어간 날이 없습니다.</td></tr>'}</tbody></table></div>
   <h2>호차별 정리</h2><div class="scroll"><table><thead><tr><th>호차</th><th class="n">운행일</th><th>일일 평가 (좋음/보통/주의)</th><th class="n">이동시간</th><th class="n">하루 평균 이동</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">승하차 1번당 이동</th><th class="n">휴식·식사</th><th class="n">신호 없음</th><th class="n">오래 멈춤</th></tr></thead><tbody>
   ${Object.values(CA).sort((p,q)=>carSort(p.car,q.car)).map(a=>`<tr><td><b>${esc(a.car)}</b></td><td class="n">${a.days}</td><td>${a.g.좋음}/${a.g.보통}/<b class="${a.g.주의?'bad':''}">${a.g.주의}</b></td><td class="n">${dur(a.mv)}</td><td class="n">${dur(a.mv/a.days)}</td><td class="n">${a.km.toFixed(1)}km</td><td class="n">${num(a.A)}</td><td class="n">${a.A?(a.mv/a.A).toFixed(1)+'분':'-'}</td><td class="n">${dur(a.rest)}</td><td class="n">${dur(a.x)}</td><td class="n">${a.st}번</td></tr>`).join('')}</tbody></table></div>
   <h2>날짜별</h2><div class="scroll"><table><thead><tr><th>날짜</th><th class="n">차량</th><th class="n">총 이동시간</th><th class="n">총 이동거리</th><th class="n">승하차</th><th>근무표</th><th></th></tr></thead><tbody>
@@ -897,10 +913,32 @@ function afterSched(){
     try{await db.doc('sch/'+sc.d).set({d:sc.d,cars:sc.cars,main:sc.main,off:sc.off,up:Date.now()});SCH[sc.d]={d:sc.d,cars:sc.cars,main:sc.main,off:sc.off};if(DRS[sc.d]||DRV[sc.d])await saveDrs(sc.d);
       $('#sst').textContent=(bad?`시간을 읽지 못한 ${bad}줄은 빼고 `:'')+'저장했습니다. ‘기사별 일일’에서 결과를 볼 수 있습니다.';dcur=sc.d}catch(e){$('#sst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}});
   $('#sdel')?.addEventListener('click',async()=>{if(!confirm(S.sd+' 근무표를 지울까요?'))return;try{await db.doc('sch/'+S.sd).delete();delete SCH[S.sd];S.sdraft=null;if(DRS[S.sd])await saveDrs(S.sd);render()}catch(e){$('#sst').textContent='지우지 못했습니다 ('+(e.code||e)+')'}})}
+const keepN=()=>+(CFG.keep||90);
+async function archiveOld(){if(VIEW)return '';const cut=add(dstr(new Date()),-keepN());const old=Object.keys(DAYS).filter(d=>d<cut).sort();const es=[];
+  for(const d of old){const m=metrics(d);const k={};for(const f of['req','done','fail','rreq','rfail','ns','cc','sat','mid','ws','wn','w10','bul','veh','pax','first','last'])k[f]=m[f];es.push(['sum/'+d,{d,m:k,at:Date.now()}])}
+  for(const d of old)for(const p of PARTS[d]||[])es.push(['days/'+p,undefined]);
+  let nd=0;const oldR=Object.keys(DRS).filter(d=>d<cut);for(const d of oldR){if(db.fetchPre){for(const [k] of await db.fetchPre('drv/'+d+'_'))es.push([k,undefined]),nd++}else for(const c in DRV[d]||{})es.push([`drv/${d}_${c}`,undefined]),nd++}
+  if(!es.length)return '';if(db.put)await db.put(es);else for(const [k,v] of es)v===undefined?await db.doc(k).delete():await db.doc(k).set(v);
+  for(const d of oldR){delete DRV[d];DRVL[d]=true}
+  return `보관 기간(${keepN()}일)이 지난 원본을 정리했습니다: 배차 원본 ${old.length}일${nd?`, 차량 경로 ${nd}개`:''}. 날짜별 요약 숫자와 평가는 그대로 남아 있습니다.`}
+function expCars(){const v=(REF.veh||[]).map(x=>x.n).filter(n=>/호차$/.test(n||''));return v.length?v.sort(carSort):['1호차','2호차','3호차','4호차','5호차','6호차']}
+function missCars(d){const have=new Set([...Object.keys(DRS[d]?.cars||{}),...Object.keys(DRV[d]||{})]);return expCars().filter(c=>!have.has(c))}
+function routeCheckHtml(){const L=Object.keys(DRS).sort().reverse().slice(0,30).map(d=>[d,missCars(d)]).filter(([,m])=>m.length);
+  return L.length?`<div class="warn">⚠ 경로 파일이 빠진 날: ${L.map(([d,m])=>`${md(d)}(${wd(d)}) ${m.join('·')}`).join(' / ')} — 그 호차 파일을 올려 주세요.</div>`:(Object.keys(DRS).length?'<div class="okb">✔ 최근 경로 자료는 날마다 1~6호차가 모두 들어 있습니다.</div>':'')}
 async function saveRoutes(recs){let log='';const ds2=new Set();
+  const seen=new Map(),dup=[];for(const r of recs){const k=r.d+'|'+r.car;if(seen.has(k)){dup.push(`${md(r.d)} ${r.car}`);if(r.np<=seen.get(k).np)continue}seen.set(k,r)}
+  recs=[...seen.values()];
+  for(const d of new Set(recs.map(r=>r.d)))await loadDrv(d);
+  const over=recs.filter(r=>DRV[r.d]?.[r.car]).map(r=>`${md(r.d)} ${r.car}`);
+  if(over.length&&!confirm(`이미 저장된 경로가 있습니다:\n${over.join(', ')}\n\n새로 올린 파일로 바꿀까요? (취소하면 아무것도 저장하지 않습니다)`))return '저장하지 않았습니다. (이미 있는 경로를 그대로 두었습니다)';
   for(const r of recs){await db.doc(`drv/${r.d}_${r.car}`).set(r);(DRV[r.d]??={})[r.car]=r;DRVL[r.d]=DRVL[r.d]||!db.fetchPre;ds2.add(r.d);
     log+=`${r.car} ${r.d}: 경로 저장 (위치 ${num(r.np)}개, ${hm(r.t0)}~${hm(r.t1)})\n`}
   for(const d of ds2){await saveDrs(d);dcur=d}
+  let warn='';if(dup.length)warn+=`⚠ 같은 호차 파일을 두 번 골랐습니다: ${dup.join(', ')} — 위치가 더 많은 파일 하나만 저장했습니다.\n`;
+  if(over.length)warn+=`이미 있던 경로를 새 파일로 바꿨습니다: ${over.join(', ')}\n`;
+  for(const d of ds2){const m=missCars(d);if(m.length)warn+=`⚠ ${md(d)}(${wd(d)}) 빠진 호차: ${m.join(', ')} — 그 호차 파일도 올려 주세요. (하루 ${expCars().length}개)\n`;else warn+=`✔ ${md(d)}(${wd(d)}) ${expCars().length}대 모두 들어왔습니다.\n`}
+  log+=warn;
+  try{const a=await archiveOld();if(a)log+=a+'\n'}catch{}
   return log+`끝났습니다. <a href="#car">기사·차량 → 호차별 일일</a>에서 볼 수 있습니다.${[...ds2].some(d=>!SCH[d])?` 기사별로 보려면 <a href="#sched">근무표</a>를 넣어 주세요.`:''}`}
 
 // ---------- 차량 기록 (누적 km · 정비·이슈) ----------
@@ -969,7 +1007,7 @@ function vHome(){const t=today0(),dd=days(),ld=dd[dd.length-1],rd=Object.keys(DR
   const lv=SCH[t]?.off||[];const iss=Object.entries(VLOG).filter(([d])=>d>=add(t,-7)).flatMap(([d,v])=>(v.items||[]).map(x=>({...x,d}))).sort((a,b)=>b.d.localeCompare(a.d));
   const dj=R?Object.entries(R.drv||{}):[],cj=R?Object.entries(R.cars||{}):[];const jn=(L,j)=>L.filter(([,o])=>o.j===j);
   const card=(h,body,link)=>`<div class="card"><h3 style="margin:0 0 8px">${h}${link?` <a href="#${link}" class="note" style="font-weight:400">자세히 →</a>`:''}</h3>${body}</div>`;
-  return `<h1>부르미 전체 현황 <span class="note" style="font-weight:400;font-size:.55em">${t} (${wd(t)})</span></h1><div class="homeg">
+  return (routeCheckHtml().includes('warn')?routeCheckHtml():'')+`<h1>부르미 전체 현황 <span class="note" style="font-weight:400;font-size:.55em">${t} (${wd(t)})</span></h1><div class="homeg">
   ${card(`배차 운행 · ${ld?md(ld)+'('+wd(ld)+')':'자료 없음'}`,m?`<div class="tiles t3"><div class="tile"><span>배차요청</span><b>${num(m.req)}</b></div><div class="tile"><span>실질실패율</span><b>${pct(m.rfr)}</b></div><div class="tile"><span>평가</span><b><span class="chip ${gcls(m)}">${esc(m.grade)}</span> ${m.score??''}</b></div></div>`:'<p class="note">배차요청 원본을 올려 주세요.</p>','dash')}
   ${card('할 일',`<div class="tiles t3"><div class="tile"><span>진행</span><b>${doing.length}</b></div><div class="tile"><span>기한 지남</span><b class="${od.length?'bad':''}">${od.length}</b></div><div class="tile"><span>3일 안 마감</span><b>${soon.length}</b></div></div>
     ${[...od,...soon].slice(0,6).map(x=>`<div class="hline"><span class="chip">${esc(x.k)}</span> ${esc(x.t)} <span class="note">${x.e?md(x.e):''}${x.who?' · '+esc(x.who):''}</span>${overdue(x)?' <b class="bad">지남</b>':''}</div>`).join('')}`,'todo')}
@@ -977,16 +1015,68 @@ function vHome(){const t=today0(),dd=days(),ld=dd[dd.length-1],rd=Object.keys(DR
   ${card('최근 7일 차량 정비·이슈',iss.length?iss.slice(0,6).map(x=>`<div class="hline">${md(x.d)} <b>${esc(x.car)}</b> <span class="chip ${/고장|사고|타이어/.test(x.k)?'gD':'gC'}">${esc(x.k)}</span> ${esc(x.t||'')}</div>`).join(''):'<p class="note">기록이 없습니다.</p>','vehlog')}
   </div>
   <h2>기사님 상태 <span class="note" style="font-weight:400">${rd?md(rd)+'('+wd(rd)+') 경로 기준':''}</span> <a href="#driver" class="note" style="font-weight:400">자세히 →</a></h2>
-  ${dj.length?`<div class="scroll"><table><thead><tr><th>기사</th><th>호차</th><th>출근</th><th>퇴근</th><th class="n">근무 예정</th><th class="n">지킨 비율</th><th class="n">근무 중 휴식</th><th class="n">이동시간</th><th>평가</th></tr></thead><tbody>
-  ${dj.sort((a,b)=>'주의보통좋음'.indexOf(a[1].j)-'주의보통좋음'.indexOf(b[1].j)).map(([n,o])=>`<tr><td><b>${esc(n)}</b></td><td>${(o.cars||[]).map(esc).join(', ')}</td><td>${mm(o.in)}</td><td>${mm(o.out)}</td><td class="n">${dur(o.sched)}</td><td class="n">${o.sched?pct(o.on/o.sched,0):'-'}</td><td class="n">${o.rest?dur(o.rest):'-'}</td><td class="n">${dur(o.mv)}</td><td><span class="chip ${jcl(o.j)}">${o.j||'-'}</span></td></tr>`).join('')}
-  ${(R.off||[]).map(n=>`<tr><td><b>${esc(n)}</b></td><td colspan="7" class="note">연차·휴무</td><td><span class="chip">연차</span></td></tr>`).join('')}</tbody></table></div>`:`<p class="note">${R?'이 날 근무표가 없어 기사별로 나눌 수 없습니다. 관리 → 근무표에서 넣어 주세요.':'차량이동경로 파일과 근무표를 올리면 기사님별 출퇴근·평가가 여기에 보입니다.'}</p>`}
+  ${dj.length?`<div class="scroll"><table><thead><tr><th>기사</th><th>호차</th><th>출근</th><th>퇴근</th><th class="n">근무 예정</th><th class="n">지킨 비율</th><th class="n">근무 중 휴식</th><th class="n">이동시간</th><th>평가</th><th>운전 습관</th></tr></thead><tbody>
+  ${dj.sort((a,b)=>'주의보통좋음'.indexOf(a[1].j)-'주의보통좋음'.indexOf(b[1].j)).map(([n,o])=>`<tr><td><b>${esc(n)}</b></td><td>${(o.cars||[]).map(esc).join(', ')}</td><td>${mm(o.in)}</td><td>${mm(o.out)}</td><td class="n">${dur(o.sched)}</td><td class="n">${o.sched?pct(o.on/o.sched,0):'-'}</td><td class="n">${o.rest?dur(o.rest):'-'}</td><td class="n">${dur(o.mv)}</td><td><span class="chip ${jcl(o.j)}">${o.j||'-'}</span></td><td><span class="chip ${scl(o.sty)}">${o.sty||'-'}</span></td></tr>`).join('')}
+  ${(R.off||[]).map(n=>`<tr><td><b>${esc(n)}</b></td><td colspan="8" class="note">연차·휴무</td><td><span class="chip">연차</span></td></tr>`).join('')}</tbody></table></div>`:`<p class="note">${R?'이 날 근무표가 없어 기사별로 나눌 수 없습니다. 관리 → 근무표에서 넣어 주세요.':'차량이동경로 파일과 근무표를 올리면 기사님별 출퇴근·평가가 여기에 보입니다.'}</p>`}
   <h2>차량 상태 <a href="#car" class="note" style="font-weight:400">자세히 →</a></h2>
   <div class="scroll"><table><thead><tr><th>호차</th><th>평가${rd?` (${md(rd)})`:''}</th><th>앱 켬~끔</th><th class="n">이동시간</th><th class="n">이동거리</th><th class="n">승하차</th><th class="n">누적 km</th><th>최근 정비·이슈</th></tr></thead><tbody>
   ${schCars().map(c=>{const o=R?.cars?.[c],last=Object.entries(VLOG).flatMap(([d,v])=>(v.items||[]).filter(x=>x.car===c).map(x=>({...x,d}))).sort((a,b)=>b.d.localeCompare(a.d))[0];
     return `<tr><td><b>${esc(c)}</b></td><td>${o?`<span class="chip ${jcl(o.j)}">${o.j||'-'}</span>`:'-'}</td><td>${o?hm(o.on)+'~'+hm(o.off):'-'}</td><td class="n">${o?dur(o.mv):'-'}</td><td class="n">${o?o.km.toFixed(1)+'km':'-'}</td><td class="n">${o?num(o.A):'-'}</td><td class="n"><b>${num(Math.round(kmOf(c,t)))}km</b></td><td>${last?`${md(last.d)} <span class="chip ${/고장|사고|타이어/.test(last.k)?'gD':'gC'}">${esc(last.k)}</span> ${esc(last.t||'')}`:'-'}</td></tr>`}).join('')}</tbody></table></div>`}
 
-const V={home:[vHome,()=>{}],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,()=>{}],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
-const G=[['home','홈',[['home','전체 대시보드'],['todo','할 일']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],...(SB?[['accounts','계정 관리']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
+// ---------- 운전 습관 (과속·급가속·급감속) ----------
+function vStyle(){if(!DD().length)return noRoute();const bar=dBar();if(needDrv())return bar+'<p class="empty">경로 자료를 불러오는 중입니다…</p>';
+  const head=`<h1>${md(dcur)}(${wd(dcur)}) 운전 습관</h1>`;if(!DRV[dcur])return bar+head+'<div class="warn">이 날짜의 차량 경로 파일이 없습니다.</div>';
+  const k=dayCalc(dcur),C=dvc(),cars=Object.values(k.cars).sort((a,b)=>carSort(a.car,b.car)),drv=Object.values(k.drv).sort((a,b)=>(b.sty.p||0)-(a.sty.p||0));
+  if(cars.some(x=>!x.z.v2))return bar+head+`<div class="warn">이 날짜는 속도 분석 기능이 생기기 전에 올린 경로입니다. ${VIEW?'관리자가':''} 그날 차량이동경로 파일 6개를 한 번 더 올리면 계산됩니다.</div>`;
+  const row=(nm,sub,z,mv,st)=>`<tr><td><b>${esc(nm)}</b>${sub?`<br><span class="note">${esc(sub)}</span>`:''}</td><td><span class="chip ${scl(st.j)}">${st.j}</span></td><td class="n">${z.spn}번</td><td class="n">${sec2(z.sp[0])}</td><td class="n">${sec2(z.sp[1])}</td><td class="n ${z.sp[2]?'bad':''}">${sec2(z.sp[2])}</td><td class="n ${z.sp[3]?'bad':''}"><b>${sec2(z.sp[3])}</b></td><td class="n">${st.p.toFixed(1)}%</td><td class="n">${z.spx?z.spx+'km':'-'}</td><td class="n">${z.ha}번</td><td class="n">${z.hd}번</td><td class="n">${st.hr.toFixed(1)}번</td><td class="n">${dur(mv/60)}</td></tr>`;
+  const TH=`<thead><tr><th>${'#'}</th><th>운전 습관</th><th class="n">과속 횟수</th><th class="n">25~30km</th><th class="n">30~40km</th><th class="n">40~50km</th><th class="n">50km 이상</th><th class="n">과속 비율</th><th class="n">최고 속도</th><th class="n">급가속</th><th class="n">급감속</th><th class="n">이동 1시간당 급가감속</th><th class="n">이동시간</th></tr></thead>`;
+  const chk=[];for(const o of drv){if(o.sp[3])chk.push(`<b>${esc(o.nm)}</b> 시속 50km 넘게 달린 시간 ${sec2(o.sp[3])} (최고 ${o.spx}km)`);if(o.sty.j==='주의'&&!o.sp[3])chk.push(`<b>${esc(o.nm)}</b> 운전 습관 주의 — 과속 비율 ${o.sty.p.toFixed(1)}%, 급가감속 이동 1시간당 ${o.sty.hr.toFixed(1)}번`)}
+  if(!drv.length)for(const x of cars)if(x.z.sp[3])chk.push(`<b>${esc(x.car)}</b> 시속 50km 넘게 달린 시간 ${sec2(x.z.sp[3])} (최고 ${x.z.spx}km)`);
+  return bar+head+`<p class="note">근무시간(근무표 기준) 안의 속도만 기사님께 넣습니다. 시속 25km 이상은 모두 과속으로 봅니다.</p>
+  <h2>확인할 점</h2>${chk.length?`<ul>${chk.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="okb">✔ 크게 주의할 운전이 없습니다.</div>'}
+  <h2>기사별</h2>${drv.length?`<div class="scroll"><table>${TH.replace('#','기사')}<tbody>${drv.map(o=>row(o.nm,o.cars.join(', '),o,o.mv,o.sty)).join('')}</tbody></table></div>`:`<p class="note">근무표가 없어 기사별로 나눌 수 없습니다.${VIEW?'':' <a href="#sched">근무표 넣기 →</a>'}</p>`}
+  <h2>호차별 (하루 전체)</h2><div class="scroll"><table>${TH.replace('#','호차')}<tbody>${cars.map(x=>row(x.car,x.no,x.z,x.z.mv,x.sty)).join('')}</tbody></table></div>
+  <p class="note"><b>과속 횟수</b> = 시속 25km 이상으로 달린 묶음 수(10초 안에 다시 넘으면 한 번). 각 구간 칸은 그 속도로 달린 시간입니다. <b>과속 비율</b> = 과속 시간 ÷ 이동시간. <b>급가속·급감속</b> = 1초에 시속 ${C.acc}km 넘게 빨라지거나 느려진 횟수.<br>
+  <b>운전 습관</b>: 과속 비율 ${C.sp1}% 미만·40km 이상 ${C.hi}초 미만·급가감속 이동 1시간당 ${C.h1}번 미만이면 <span class="chip gA">안전</span>, 하나라도 과속 비율 ${C.sp2}% 이상·40km 이상 ${C.hi*4}초 이상·급가감속 ${C.h2}번 이상이면 <span class="chip gD">주의</span>, 그 사이는 <span class="chip gC">보통</span>.</p>`}
+// ---------- 머문 장소 ----------
+let PLACE=[];
+function clusters(stays,anames){const R=80,cl=[];for(const q of stays.slice().sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))){const [s,e,la,lo,car,who]=q;let c=cl.find(c=>hv(c.la,c.lo,la,lo)<=R);
+    if(!c){c={la,lo,sec:0,n:0,cars:{},who:{},hr:{},names:{}};cl.push(c)}c.sec+=e-s;c.n++;c.cars[car]=(c.cars[car]||0)+e-s;if(who)c.who[who]=(c.who[who]||0)+e-s;const h=Math.floor(s/3600);c.hr[h]=(c.hr[h]||0)+e-s}
+  for(const [la,lo,nm] of anames){const c=cl.find(c=>hv(c.la,c.lo,la,lo)<=R);if(c)c.names[nm]=(c.names[nm]||0)+1}
+  for(const c of cl){const p=PLACE.find(p=>hv(p.la,p.lo,c.la,c.lo)<=R);const an=Object.entries(c.names).sort((a,b)=>b[1]-a[1])[0];c.name=p?.n||'';c.auto=!p&&an?an[0]:'';c.pid=p?PLACE.indexOf(p):-1}
+  return cl.sort((a,b)=>b.sec-a.sec)}
+function placeData(d){const recs=DRV[d]||{},sc=SCH[d]?.cars||{},st=[],an=[];
+  const who=(car,t)=>{const b=(sc[car]||[]).find(x=>x[0]!==BRK&&t/60>=x[1]&&t/60<x[2]);return b?b[0]:''};
+  for(const r of Object.values(recs)){for(const q of r.stay||[])st.push([q[0],q[1],q[2],q[3],r.car,who(r.car,q[0])]);
+    if(DAYS[d]){const rows=DAYS[d].filter(x=>x[1]===r.car);for(const e of r.ev)if(e[1]==='A'&&e[2]!=null){const t=e[0];const m=rows.find(x=>x[5]!=null&&x[6]!=null&&Math.abs(x[6]-t)<=120)||rows.find(x=>x[7]!=null&&Math.abs(x[7]-t)<=120);
+      if(m){const nm=Math.abs((m[6]??-1e9)-t)<=120?m[3]:m[4];if(nm)an.push([e[2],e[3],stopName(nm)])}}}}
+  return{st,an}}
+const stopName=n=>REF.stops?.[n]||n;
+function vPlaces(){if(!DD().length)return noRoute();const rng=S.prng||1;const bar=dBar();
+  const ds3=DD().filter(d=>d<=dcur&&d>add(dcur,-rng)&&(DRS[d]||DRV[d]));const need=ds3.filter(d=>!DRVL[d]&&DRS[d]);
+  if(need.length){Promise.all(need.map(loadDrv)).then(render).catch(()=>{});return bar+'<p class="empty">경로 자료를 불러오는 중입니다…</p>'}
+  let st=[],an=[];for(const d of ds3){const x=placeData(d);st.push(...x.st);an.push(...x.an)}
+  if(!st.length)return bar+`<h1>머문 장소</h1><div class="warn">${ds3.some(d=>Object.values(DRV[d]||{}).some(r=>!r.stay))?'이 기간 경로는 장소 분석 기능이 생기기 전에 올린 것입니다. 그날 경로 파일 6개를 한 번 더 올려 주세요.':'머문 자료가 없습니다.'}</div>`;
+  const f=S.pf||'';const cars=[...new Set(st.map(q=>q[4]))].sort(carSort),whos=[...new Set(st.map(q=>q[5]).filter(Boolean))].sort();
+  const use=st.filter(q=>!f||q[4]===f||q[5]===f);const cl=clusters(use,an).slice(0,20),tot=use.reduce((s,q)=>s+q[1]-q[0],0);
+  const topH=c=>Object.entries(c.hr).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([h])=>h+'시').join(', ');
+  return bar+`<h1>머문 장소 <span class="note" style="font-weight:400;font-size:.55em">${rng===1?md(dcur)+'('+wd(dcur)+')':`${md(ds3[0])} ~ ${md(dcur)} (${ds3.length}일)`}</span></h1>
+  <div class="bar"><button class="${rng===1?'pri':''}" data-pr="1">하루</button><button class="${rng===7?'pri':''}" data-pr="7">최근 7일</button><button class="${rng===30?'pri':''}" data-pr="30">최근 30일</button>
+   <select id="pfs" aria-label="대상"><option value="">모든 차량·기사</option><optgroup label="호차">${cars.map(c=>`<option ${f===c?'selected':''}>${esc(c)}</option>`).join('')}</optgroup>${whos.length?`<optgroup label="기사">${whos.map(c=>`<option ${f===c?'selected':''}>${esc(c)}</option>`).join('')}</optgroup>`:''}</select></div>
+  <p class="note">차가 3분 넘게 한자리(40m 안)에 서 있던 곳을 80m 단위로 묶었습니다. 승하차로 잠깐 선 곳도 3분이 넘으면 들어갑니다. 전체 머문 시간 ${dur(tot/60)}.</p>
+  <div class="scroll"><table><thead><tr><th class="n">순위</th><th>장소</th><th class="n">머문 시간</th><th class="n">비율</th><th class="n">횟수</th><th class="n">1번 평균</th><th>많이 머문 시간대</th><th>호차</th><th>기사</th><th>지도</th></tr></thead><tbody>
+  ${cl.map((c,i)=>`<tr><td class="n">${i+1}</td><td>${VIEW?(c.name?`<b>${esc(c.name)}</b>`:c.auto?`${esc(c.auto)} <span class="note">(배차 자료로 추정)</span>`:'<span class="note">이름 없음</span>'):`<input data-pn="${i}" value="${esc(c.name||c.auto)}" placeholder="장소 이름 적기" style="width:170px">${!c.name&&c.auto?' <span class="note">추정</span>':''}`}<br><span class="note">${c.la.toFixed(5)}, ${c.lo.toFixed(5)}</span></td>
+   <td class="n"><b>${dur(c.sec/60)}</b></td><td class="n">${pct(c.sec/tot,0)}</td><td class="n">${c.n}번</td><td class="n">${dur(c.sec/c.n/60)}</td><td>${topH(c)}</td><td>${Object.keys(c.cars).sort(carSort).map(esc).join(', ')}</td><td>${Object.entries(c.who).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n])=>esc(n)).join(', ')||'-'}</td>
+   <td><a href="https://www.google.com/maps?q=${c.la},${c.lo}" target="_blank" rel="noopener">구글</a> · <a href="https://map.kakao.com/link/map/${encodeURIComponent(c.name||c.auto||'머문 곳')},${c.la},${c.lo}" target="_blank" rel="noopener">카카오</a></td></tr>`).join('')}</tbody></table></div>
+  ${VIEW?'':'<div class="bar" style="margin-top:10px"><button class="pri" id="psv">장소 이름 저장</button><span class="note" id="pst"></span></div><p class="note">한 번 이름을 붙이면 다음부터 같은 곳(80m 안)은 그 이름으로 나옵니다. 그날 배차요청 원본도 올라가 있으면 정류장 이름을 자동으로 추정합니다.</p>'}`}
+function afterPlaces(){document.querySelectorAll('[data-pr]').forEach(b=>b.addEventListener('click',()=>{S.prng=+b.dataset.pr;render()}));$('#pfs')?.addEventListener('change',e=>{S.pf=e.target.value;render()});
+  $('#psv')?.addEventListener('click',async()=>{const ds3=DD().filter(d=>d<=dcur&&d>add(dcur,-(S.prng||1)));let st=[],an=[];for(const d of ds3){const x=placeData(d);st.push(...x.st);an.push(...x.an)}
+    const f=S.pf||'';const cl=clusters(st.filter(q=>!f||q[4]===f||q[5]===f),an).slice(0,20);const P=PLACE.map(p=>({...p}));
+    document.querySelectorAll('[data-pn]').forEach(i=>{const c=cl[+i.dataset.pn],v=i.value.trim();if(!c)return;if(c.pid>=0){if(v)P[c.pid].n=v;else P[c.pid]=null}else if(v)P.push({la:c.la,lo:c.lo,n:v})});
+    try{const L=P.filter(Boolean);await db.doc('place/main').set({v:L});PLACE=L;$('#pst').textContent='저장했습니다.';render()}catch(e){$('#pst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}})}
+
+const V={style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,()=>{}],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,()=>{}],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
+const G=[['home','홈',[['home','전체 대시보드'],['todo','할 일']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['style','운전 습관'],['places','머문 장소'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],...(SB?[['accounts','계정 관리']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
 S.ros=[];
 function render(){
   let v=location.hash.slice(1);if(v==='period')v='week';if(!V[v])v='home';
@@ -995,7 +1085,7 @@ function render(){
   if(VIEW)document.querySelector('nav [data-g=admin]')?.remove();
   if(SB&&!db)return;
   if(db?.me)$('#who').innerHTML=`${esc(db.me.login)} · <a href="#mypw" style="padding:0;border:0;display:inline;font-weight:400">비밀번호 바꾸기</a> · <a href="#" id="logout" style="padding:0;border:0;display:inline;font-weight:400">로그아웃</a>`,$('#logout').onclick=e=>{e.preventDefault();db.logout()};
-  if(!loaded&&v!=='settings'&&!(DBR&&['home','todo','car','driver','dper','vehlog','sched'].includes(v))){return}
+  if(!loaded&&v!=='settings'&&!(DBR&&['home','todo','car','driver','dper','vehlog','sched','style','places'].includes(v))){return}
   // keep focus-sensitive views stable
   const act=document.activeElement;if(act&&act.closest?.('#app')&&/^(INPUT|TEXTAREA)$/.test(act.tagName)&&act.type!=='file'&&S.view===v&&S.cur===cur)return;
   S.ros.forEach(r=>r.disconnect());S.ros=[];
@@ -1089,9 +1179,11 @@ async function openLocal(){
   db.collection('hist').onSnapshot(q=>{const h={days:{},weeks:{}};for(const x of q.docs){const v=x.data();if(x.id==='days')h.days=v.v||{};if(x.id==='weeks')h.weeks=v.v||{}}HIST=h;if(loaded)render()},()=>{});
   db.doc('ref/main').onSnapshot(s=>{const r=s.exists?s.data():{};REF={stops:r.stops||{},hol:r.hol||{},veh:r.veh||[]};if(loaded)render()},()=>{});
   DBR=true;
+  db.collection('sum').onSnapshot(q=>{SUMD={};for(const d of q.docs)SUMD[d.id]=d.data();for(const k in MC)delete MC[k];if(loaded)render()},()=>{});
   db.collection('sch').onSnapshot(q=>{SCH={};for(const d of q.docs)SCH[d.id]=d.data();if(loaded||DBR)render()},()=>{});
   db.collection('drs').onSnapshot(q=>{DRS={};for(const d of q.docs)DRS[d.id]=d.data();if(!dcur)dcur=Object.keys(DRS).sort().pop()||null;render()},()=>{});
   db.collection('vlog').onSnapshot(q=>{VLOG={};for(const d of q.docs)VLOG[d.id]=d.data();render()},()=>{});
+  db.doc('place/main').onSnapshot(s=>{PLACE=s.exists?(s.data().v||[]):[];render()},()=>{});
   db.doc('vbase/main').onSnapshot(s=>{VBASE=s.exists?s.data():{};render()},()=>{});
   db.collection('todo').onSnapshot(q=>{TODO={};for(const d of q.docs)TODO[d.id]=d.data();render()},()=>{});
   if(!db.fetchPre)db.collection('drv').onSnapshot(q=>{DRV={};for(const d of q.docs){const v=d.data();(DRV[v.d]??={})[v.car]=v;DRVL[v.d]=true}render()},()=>{});
@@ -1100,7 +1192,7 @@ async function openLocal(){
     const nd={},np={};for(const doc of q.docs){const x=doc.data();(np[x.d]??=[]).push(doc.id);(nd[x.d]??=[]).push(...x.rows)}
     DAYS=nd;PARTS=np;const all=days();
     if(!q.metadata.fromCache){loaded=true;clearTimeout(tm)}else if(all.length)loaded=true;
-    if(!cur||!DAYS[cur])cur=all[all.length-1]||null;
+    if(!cur||!hasD(cur))cur=all[all.length-1]||null;
     render()},e=>{clearTimeout(tm);$('#app').innerHTML=`<p class="warn">자료를 불러오지 못했습니다 (${esc(e.code)}).</p>`});
 })();
 }
