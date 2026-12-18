@@ -3482,6 +3482,59 @@ function afterFuel(){document.querySelectorAll('[data-fp]').forEach(b=>b.onclick
   document.querySelectorAll('[data-fe]').forEach(b=>b.onclick=()=>{S.fe=b.dataset.fe;render();scrollTo(0,document.querySelector('#fd')?.getBoundingClientRect().top+scrollY-120)});
   document.querySelectorAll('[data-fx]').forEach(b=>b.onclick=async()=>{if(!confirm('이 주유 기록을 지울까요?'))return;const [m,i]=b.dataset.fx.split('|');const items=(FUEL[m]?.items||[]).filter((_,j)=>j!==+i);
     try{if(items.length){await db.doc('fuel/'+m).set({items});FUEL[m]={items}}else{await db.doc('fuel/'+m).delete();delete FUEL[m]}S.fe=null;render()}catch(e){alert('지우지 못했습니다')}})}
+// ---------- 근태 ----------
+let ATT={},ATTC={leave:{}};
+const AST=['정상','지각','조퇴','지각·조퇴','연차','반차','병가','외출','결근','휴무','확인 필요'];
+const orgOf=n=>stOfN(n)?.g||'';
+const t2mm=v=>{const m=String(v||'').match(/^(\d{1,2}):?(\d{2})$/);return m?+m[1]*60+ +m[2]:null};
+function attPlan(d){const S=SCH[d];const P={};if(!S)return P;for(const L of Object.values(S.cars||{}))for(const [nm,s,e] of L){if(!nm||nm===BRK)continue;const p=P[nm]??={s,e,m:0};p.s=Math.min(p.s,s);p.e=Math.max(p.e,e);p.m+=e-s}
+  for(const [nm,p] of Object.entries(P))p.m-=brkOv(nm,p.s,p.e);return P}
+const brkOv=(n,a,b)=>brkOf(n).reduce((t,[x,y])=>t+Math.max(0,Math.min(y,b)-Math.max(x,a)),0);
+function attLeaveType(d,n){const t=(SCH[d]?.notes||[]).find(x=>String(x).includes(n))||'';return /반차/.test(t)?'반차':/병가/.test(t)?'병가':/휴무/.test(t)?'휴무':'연차'}
+function attDay(d,n){const P=attPlan(d)[n],R=DRS[d]?.drv?.[n],M=ATT[d.slice(0,7)]?.r?.[d+'|'+n];
+  const off=(SCH[d]?.off||[]).some(x=>String(x).includes(n));const TH=10;
+  let st,inT=R?.in??null,outT=R?.out??null;
+  if(off)st=attLeaveType(d,n);else if(!P&&!R)return M?{d,n,...M,plan:null,manual:true,ot:0,wm:M.in&&M.out?t2mm(M.out)-t2mm(M.in):0}:null;
+  else if(!R)st=SCH[d]?.absent?.some(x=>String(x).includes(n))?'결근':!Object.keys(DRS[d]?.cars||{}).length?'자료 없음':'확인 필요';
+  else{const L=P&&inT!=null&&inT>P.s+TH,E=P&&outT!=null&&outT<P.e-TH;st=L&&E?'지각·조퇴':L?'지각':E?'조퇴':'정상'}
+  const o={d,n,st,plan:P||null,in:inT,out:outT,auto:true};
+  if(M){if(M.st)o.st=M.st;if(M.in)o.in=t2mm(M.in);if(M.out)o.out=t2mm(M.out);o.note=M.note||'';o.manual=true}
+  const wk=['연차','병가','결근','휴무'].includes(o.st);o.wm=!wk&&o.in!=null&&o.out!=null?Math.max(0,o.out-o.in-brkOv(n,o.in,o.out)):0;
+  o.ot=!wk&&P&&o.in!=null&&o.out!=null?Math.max(0,o.out-P.e)+Math.max(0,P.s-o.in):0;if(o.ot<TH)o.ot=0;
+  o.lateM=P&&o.in!=null?Math.max(0,o.in-P.s):0;o.earlyM=P&&o.out!=null?Math.max(0,P.e-o.out):0;return o}
+function attMonth(ym,org){const y=+ym.slice(0,4),m=+ym.slice(5,7),last=new Date(y,m,0).getDate();const days=[];for(let i=1;i<=last;i++)days.push(`${ym}-${String(i).padStart(2,'0')}`);
+  const names=stf().v.filter(x=>x.g===org).map(x=>x.n);const rows=[];for(const d of days)for(const n of names){const o=attDay(d,n);if(o)rows.push(o)}return{days,names,rows}}
+function leaveUsed(n,y){let u=0;for(const d of new Set([...Object.keys(SCH),...Object.values(ATT).flatMap(v=>Object.keys(v.r||{}).map(k=>k.split('|')[0]))]))if(d.startsWith(String(y))){const o=attDay(d,n);if(o?.st==='연차')u+=1;else if(o?.st==='반차')u+=0.5}return u}
+function vAtt(){const ro=VIEW;const today=dstr(new Date());const months=[...new Set([today.slice(0,7),...Object.keys(SCH).map(d=>d.slice(0,7)),...Object.keys(DRS).map(d=>d.slice(0,7)),...Object.keys(ATT)])].sort().reverse();
+  const ym=months.includes(S.am)?S.am:months[0];const orgs=['GS렌트카 정직원','캔버스 지원','BSM 하청'];const org=orgs.includes(S.ao)?S.ao:orgs[0];const bsm=org==='BSM 하청';
+  const {names,rows}=attMonth(ym,org);const cnt=(n,f)=>rows.filter(o=>o.n===n&&f(o)).length;const sum=(n,f)=>rows.filter(o=>o.n===n).reduce((a,o)=>a+(f(o)||0),0);
+  const sel=S.an&&names.includes(S.an)?S.an:'';const R2=rows.filter(o=>!sel||o.n===sel).sort((a,b)=>a.d.localeCompare(b.d)||a.n.localeCompare(b.n));const yr=ym.slice(0,4);
+  const head=`<h1>근태</h1><div class="bar">${orgs.map(g=>`<button data-ao="${g}" class="${g===org?'pri':''}">${g}</button>`).join('')}
+   <select id="am">${months.map(m=>`<option value="${m}" ${m===ym?'selected':''}>${+m.slice(0,4)}년 ${+m.slice(5,7)}월</option>`).join('')}</select></div>
+   <p class="note">근무표 시간과 앱을 켠·끈 시간(차량 경로)으로 자동으로 채웁니다. 10분 넘게 늦게 시작하면 지각, 10분 넘게 일찍 끝내면 조퇴. 그날 경로 파일이 없으면 ‘자료 없음’(세지 않음), 경로는 있는데 그 사람 기록이 없으면 ‘확인 필요’. 근무표 특이사항의 연차·반차·병가·휴무를 읽습니다. 아래 표에서 고친 값이 자동 값보다 우선합니다. ${bsm?'BSM은 근무일수·근무시간 정산 위주로 봅니다.':'GS렌트카 정직원과 캔버스 지원은 같은 양식입니다.'}</p>`;
+  const sumT=bsm?`<h2>월 정산 (${+ym.slice(5,7)}월)</h2><div class="scroll"><table><thead><tr><th>이름</th><th>구분</th><th class="n">근무일수</th><th class="n">평일</th><th class="n">주말</th><th class="n">근무표 시간</th><th class="n">실제 근무시간</th><th class="n">지각</th><th class="n">조퇴</th><th class="n">결근</th><th class="n">휴무</th><th class="n">확인 필요</th></tr></thead><tbody>
+   ${names.map(n=>{const W=rows.filter(o=>o.n===n&&o.wm>0);const we=W.filter(o=>[0,6].includes(ds(o.d).getDay())).length;return `<tr><td><b>${esc(n)}</b></td><td>${esc(stOfN(n)?.t||'')}</td><td class="n"><b>${W.length}일</b></td><td class="n">${W.length-we}</td><td class="n">${we}</td><td class="n">${(x=>x?dur(x):'-')(sum(n,o=>['연차','병가','결근','휴무'].includes(o.st)?0:o.plan?.m))}</td><td class="n"><b>${sum(n,o=>o.wm)?dur(sum(n,o=>o.wm)):'-'}</b></td><td class="n">${cnt(n,o=>/지각/.test(o.st))||'-'}</td><td class="n">${cnt(n,o=>/조퇴/.test(o.st))||'-'}</td><td class="n">${cnt(n,o=>o.st==='결근')||'-'}</td><td class="n">${cnt(n,o=>o.st==='휴무')||'-'}</td><td class="n">${cnt(n,o=>o.st==='확인 필요')||'-'}</td></tr>`}).join('')}</tbody></table></div>`
+  :`<h2>월 근태 (${+ym.slice(5,7)}월)</h2><div class="scroll"><table><thead><tr><th>이름</th><th>구분</th><th class="n">출근일</th><th class="n">지각</th><th class="n">조퇴</th><th class="n">외출</th><th class="n">결근</th><th class="n">연차</th><th class="n">반차</th><th class="n">병가</th><th class="n">시간외</th><th class="n">근무시간</th><th class="n">확인 필요</th></tr></thead><tbody>
+   ${names.map(n=>`<tr><td><b>${esc(n)}</b></td><td>${esc(stOfN(n)?.t||'')}</td><td class="n"><b>${cnt(n,o=>o.wm>0)}일</b></td><td class="n">${cnt(n,o=>/지각/.test(o.st))||'-'}</td><td class="n">${cnt(n,o=>/조퇴/.test(o.st))||'-'}</td><td class="n">${cnt(n,o=>o.st==='외출')||'-'}</td><td class="n">${cnt(n,o=>o.st==='결근')||'-'}</td><td class="n">${cnt(n,o=>o.st==='연차')||'-'}</td><td class="n">${cnt(n,o=>o.st==='반차')||'-'}</td><td class="n">${cnt(n,o=>o.st==='병가')||'-'}</td><td class="n">${sum(n,o=>o.ot)?dur(sum(n,o=>o.ot)):'-'}</td><td class="n">${sum(n,o=>o.wm)?dur(sum(n,o=>o.wm)):'-'}</td><td class="n">${cnt(n,o=>o.st==='확인 필요')||'-'}</td></tr>`).join('')}</tbody></table></div>
+   <h2>연차 현황 (${yr}년)</h2><div class="scroll"><table><thead><tr><th>이름</th><th class="n">부여</th><th class="n">사용</th><th class="n">남음</th></tr></thead><tbody>
+   ${names.map(n=>{const g=ATTC.leave?.[yr]?.[n],u=leaveUsed(n,yr);return `<tr><td><b>${esc(n)}</b></td><td class="n">${ro?(g??'-'):`<input data-lv="${esc(n)}" value="${g??''}" inputmode="decimal" style="width:70px" placeholder="일수">`}</td><td class="n">${u}일</td><td class="n"><b>${g!=null&&g!==''?(g-u)+'일':'-'}</b></td></tr>`}).join('')}</tbody></table></div>
+   ${ro?'':'<div class="bar"><button id="lvsave">연차 부여 일수 저장</button><span class="note" id="lvst"></span></div>'}<p class="note">사용 = 그해 근무표·근태에 연차로 잡힌 날(반차 0.5일). 근무표가 들어간 날만 셉니다.</p>`;
+  const det=`<h2>날짜별</h2><div class="bar"><select id="an"><option value="">모든 사람</option>${names.map(n=>`<option ${n===sel?'selected':''}>${esc(n)}</option>`).join('')}</select><span class="note">${ro?'':'칸을 고치면 바로 저장됩니다. ‘자동’으로 되돌리려면 상태에서 ‘(자동)’을 고르세요.'}</span></div>
+   ${R2.length?`<div class="scroll"><table><thead><tr><th>날짜</th><th>이름</th><th>근무표</th><th>출근</th><th>퇴근</th><th>상태</th><th class="n">근무시간</th>${bsm?'':'<th class="n">시간외</th>'}<th>비고</th></tr></thead><tbody>
+   ${R2.map(o=>{const k=o.d+'|'+o.n,cl=/지각|조퇴|결근|확인/.test(o.st)?'gD':/연차|반차|병가|휴무|외출/.test(o.st)?'gC':o.st==='자료 없음'?'':'gA';return `<tr><td>${md(o.d)} (${wd(o.d)})</td><td><b>${esc(o.n)}</b></td><td>${o.plan?`${mm(o.plan.s)}~${mm(o.plan.e)}`:'-'}</td>
+    ${ro?`<td>${mm(o.in)}</td><td>${mm(o.out)}</td><td><span class="chip ${cl}">${esc(o.st)}</span>${o.manual?' <span class="note">수정</span>':''}</td>`:`<td><input data-ak="${k}" data-af="in" value="${o.in!=null?mm(o.in):''}" style="width:68px" placeholder="--:--"></td><td><input data-ak="${k}" data-af="out" value="${o.out!=null?mm(o.out):''}" style="width:68px" placeholder="--:--"></td>
+    <td><select data-ak="${k}" data-af="st"><option value="">(자동)</option>${AST.map(s=>`<option ${o.manual&&ATT[o.d.slice(0,7)]?.r?.[k]?.st===s?'selected':''}>${s}</option>`).join('')}</select> <span class="chip ${cl}">${esc(o.st)}</span></td>`}
+    <td class="n">${o.wm?dur(o.wm):'-'}${o.lateM>10||o.earlyM>10?`<br><span class="note">${o.lateM>10?'늦음 '+dur(o.lateM):''}${o.lateM>10&&o.earlyM>10?' · ':''}${o.earlyM>10?'일찍 '+dur(o.earlyM):''}</span>`:''}</td>${bsm?'':`<td class="n">${o.ot?dur(o.ot):'-'}</td>`}
+    <td>${ro?esc(o.note||''):`<input data-ak="${k}" data-af="note" value="${esc(o.note||'')}" style="width:160px">`}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="note">이 달에는 근무표나 경로 자료가 없습니다.</p>'}`;
+  return head+sumT+det}
+function afterAtt(){document.querySelectorAll('[data-ao]').forEach(b=>b.onclick=()=>{S.ao=b.dataset.ao;S.an='';render()});
+  $('#am')?.addEventListener('change',e=>{S.am=e.target.value;render()});$('#an')?.addEventListener('change',e=>{S.an=e.target.value;render()});if(VIEW)return;
+  document.querySelectorAll('[data-ak]').forEach(el=>el.addEventListener('change',async()=>{const k=el.dataset.ak,f=el.dataset.af,ym=k.slice(0,7);let v=el.value.trim();
+    if((f==='in'||f==='out')&&v){const t=t2mm(v.replace(/[^\d:]/g,''));if(t==null){alert('시간은 08:30처럼 넣어 주세요.');return}v=mm(t)}
+    const r={...(ATT[ym]?.r||{})};const x={...(r[k]||{})};if(v)x[f]=v;else delete x[f];if(Object.keys(x).length)r[k]=x;else delete r[k];
+    try{await db.doc('att/'+ym).set({r});ATT[ym]={r};document.activeElement?.blur?.();render()}catch(e){alert('저장하지 못했습니다 ('+(e.code||e)+')')}}));
+  $('#lvsave')?.addEventListener('click',async()=>{const yr=($('#am').value||'').slice(0,4);const L={...(ATTC.leave||{})};const y={...(L[yr]||{})};document.querySelectorAll('[data-lv]').forEach(i=>{const v=parseFloat(i.value);if(isNaN(v))delete y[i.dataset.lv];else y[i.dataset.lv]=v});L[yr]=y;
+    try{await db.doc('attcfg/main').set({...ATTC,leave:L});ATTC={...ATTC,leave:L};render()}catch(e){$('#lvst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}})}
 // ---------- 할 일 ----------
 let TODO={};
 const TST=['준비','진행','완료','보류','기타'],TKD=['시스템','차량','인력','민원','사고','건의','휴가','외출','병가','기타'],TPAY=['','법인카드','계좌이체','현금'];
@@ -3648,8 +3701,8 @@ async function saveScheds(L){let log='';const ds2=[];
   if(ds2.length){dcur=ds2[ds2.length-1];S.sdraft=null}
   return log}
 
-const V={staff:[vStaff,afterStaff],report:[vReport,afterReport],share:[vShare,afterShare],style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,afterHome],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,()=>{}],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],fuel:[vFuel,afterFuel],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
-const G=[['home','홈',[['home','전체 대시보드']]],['todo','할 일',[['todo','할 일 목록']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['style','운전 습관'],['places','머문 장소'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['fuel','주유 기록'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['rep','리포트',[['report','일일 · 주간 · 월간 · 누적 리포트']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],['staff','기사 명단·평가 기준'],...(SB?[['accounts','계정 관리'],['share','공유 링크 · QR']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
+const V={staff:[vStaff,afterStaff],report:[vReport,afterReport],share:[vShare,afterShare],style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,afterHome],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,()=>{}],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],fuel:[vFuel,afterFuel],att:[vAtt,afterAtt],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
+const G=[['home','홈',[['home','전체 대시보드']]],['todo','할 일',[['todo','할 일 목록']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['style','운전 습관'],['places','머문 장소'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['fuel','주유 기록'],['att','근태'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['rep','리포트',[['report','일일 · 주간 · 월간 · 누적 리포트']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],['staff','기사 명단·평가 기준'],...(SB?[['accounts','계정 관리'],['share','공유 링크 · QR']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
 S.ros=[];
 // ---------- reports ----------
 function drvAgg(xs){const A={},CA={},mk=n=>A[n]??={nm:n,sp:[0,0,0,0],spn:0,ha:0,hd:0,sv:false,lv:0,days:0,cars:new Set(),sched:0,on:0,late:0,early:0,rest:0,x:0,mv:0,km:0,A:0,done:0,st:0,stm:0,b:0,g:{좋음:0,보통:0,주의:0}};
@@ -3753,7 +3806,7 @@ function render(){
   if(VIEW)document.querySelector('nav [data-g=admin]')?.remove();
   if(SB&&!db)return;
   if(db?.share)$('#who').textContent='보기 전용 (공유 링크)';else if(db?.me)$('#who').innerHTML=`${esc(db.me.login)} · <a href="#mypw" style="padding:0;border:0;display:inline;font-weight:400">비밀번호 바꾸기</a> · <a href="#" id="logout" style="padding:0;border:0;display:inline;font-weight:400">로그아웃</a>`,$('#logout').onclick=e=>{e.preventDefault();db.logout()};
-  if(!loaded&&v!=='settings'&&!(DBR&&['home','todo','car','driver','dper','vehlog','fuel','sched','style','places'].includes(v))){return}
+  if(!loaded&&v!=='settings'&&!(DBR&&['home','todo','car','driver','dper','vehlog','fuel','att','sched','style','places'].includes(v))){return}
   // keep focus-sensitive views stable
   const act=document.activeElement;if(act&&act.closest?.('#app')&&/^(INPUT|TEXTAREA)$/.test(act.tagName)&&act.type!=='file'&&S.view===v&&S.cur===cur)return;
   S.ros.forEach(r=>r.disconnect());S.ros=[];
@@ -3856,6 +3909,8 @@ async function openLocal(){
   db.doc('staff/main').onSnapshot(s=>{STAFF=s.exists?s.data():null;reEvalDrs();render()},()=>{});
   db.collection('drs').onSnapshot(q=>{DRS={};for(const d of q.docs)DRS[d.id]=d.data();reEvalDrs();if(!VIEW&&!S.upg){S.upg=true;setTimeout(async()=>{for(const d of Object.keys(DRS).sort())if(DRS[d].v!==3&&Object.keys(DRS[d].cars||{}).length&&SCH[d]){try{await saveDrs(d)}catch(e){}}},4000)}if(!dcur)dcur=Object.keys(DRS).sort().pop()||null;render()},()=>{});
   db.collection('vlog').onSnapshot(q=>{VLOG={};for(const d of q.docs)VLOG[d.id]=d.data();render()},()=>{});
+  db.collection('att').onSnapshot(q=>{ATT={};for(const d of q.docs)ATT[d.id]=d.data();render()},()=>{});
+  db.doc('attcfg/main').onSnapshot(s=>{ATTC=s.exists?{leave:{},...s.data()}:{leave:{}};render()},()=>{});
   db.collection('fuel').onSnapshot(q=>{FUEL={};for(const d of q.docs)FUEL[d.id]=d.data();render()},()=>{});
   db.doc('place/main').onSnapshot(s=>{PLACE=s.exists?(s.data().v||[]):[];render()},()=>{});
   db.doc('vbase/main').onSnapshot(s=>{VBASE=s.exists?s.data():{};render()},()=>{});
