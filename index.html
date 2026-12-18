@@ -2751,7 +2751,7 @@ async function handleFiles(files){
       const names=XLSX.read(buf,{type:'array',bookSheets:true}).SheetNames.filter(n=>!/로우계산|노선표|주차표/.test(n));
       const wb=XLSX.read(buf,{type:'array',cellDates:true,sheets:names});
       const X=parseExtra(wb);if(X.n){ulog(`${fl.name}: 주간회의 파일의 기록·기준표를 저장하는 중…`);try{xlog+=await saveExtra(X)}catch(e){xlog+=`기록 저장 실패 (${e.code||e})\n`}}
-      {const FU=parseFuelWb(wb);if(FU.length){ulog(`${fl.name}: 주유 기록 ${FU.length}건 저장하는 중…`);try{xlog+=await saveFuel(FU)}catch(e){xlog+=`주유 기록 저장 실패 (${e.code||e})\n`}continue}}
+      {const FU=parseFuelWb(wb,fl.name);if(FU.length){ulog(`${fl.name}: 주유 기록 ${FU.length}건 저장하는 중…`);try{xlog+=await saveFuel(FU)}catch(e){xlog+=`주유 기록 저장 실패 (${e.code||e})\n`}continue}}
       const SL=parseSchedWb(wb);if(SL.length){ulog(`${fl.name}: 근무표 ${SL.length}일 저장하는 중…`);try{xlog+=await saveScheds(SL)}catch(e){xlog+=`근무표 저장 실패 (${e.code||e})\n`}continue}
       let best=findHdr(wb,fl.name);
       if(!best){const u=new Uint8Array(buf);if(!((u[0]===0xD0&&u[1]===0xCF)||(u[0]===0x50&&u[1]===0x4B)))best=htmlTable(u,fl.name)}
@@ -3398,25 +3398,35 @@ function afterVeh(){$('#vfc')?.addEventListener('change',e=>{S.vf=e.target.value
 let FUEL={};
 const fItems=()=>Object.values(FUEL).flatMap(v=>v.items||[]);
 const fNum=v=>{if(typeof v==='number')return v;const x=parseFloat(String(v??'').replace(/[^\d.\-]/g,''));return isNaN(x)?null:x};
-function fDate(v){if(v==null||v==='')return null;if(v instanceof Date&&!isNaN(v))return dstr(new Date(v.getTime()+500));
+function fYear(mo,da){const t=new Date();let y=t.getFullYear();const c=`${y}-${String(mo).padStart(2,'0')}-${String(da).padStart(2,'0')}`;if(c>add(dstr(t),3))y--;return y}
+function fDate(v){if(v==null||v==='')return null;
+  if(v instanceof Date&&!isNaN(v)){const t=new Date(v.getTime()+500);if(t.getFullYear()<2015)return `${fYear(t.getMonth()+1,t.getDate())}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;return dstr(t)}
   if(typeof v==='number'&&v>20000&&v<80000){const t=new Date(Math.round((v-25569)*86400000));return t.toISOString().slice(0,10)}
   const x=String(v).trim();let m=x.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
   m=x.match(/^(\d{2})[-./](\d{1,2})[-./](\d{1,2})/);if(m)return `20${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
-  m=x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return `${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;return null}
+  m=x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return `${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;
+  m=x.match(/^(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?/);if(m&&+m[1]<=12&&+m[2]<=31)return `${fYear(+m[1],+m[2])}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;return null}
 function carOfNo(v){const x=String(v??'').replace(/\s+/g,'');if(!x)return null;const h=x.match(/(\d+)호차/);if(h)return h[1]+'호차';if(/^\d$/.test(x))return x+'호차';
   const dg=x.replace(/\D/g,'');for(const r of REF.veh||[]){const n=String(r.no||'').replace(/\s+/g,'');if(!n)continue;if(n===x)return r.n;const nd=n.replace(/\D/g,'');if(dg.length>=4&&nd.endsWith(dg.slice(-4)))return r.n}
   for(const dd of Object.values(DRS))for(const [c,o] of Object.entries(dd.cars||{})){const nd=String(o.no||'').replace(/\D/g,'');if(dg.length>=4&&nd&&nd.endsWith(dg.slice(-4)))return c}
   return null}
-function parseFuelWb(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
+function carIn(t){t=String(t||'');const h=t.match(/(\d)\s*호\s*차?/);if(h)return h[1]+'호차';const p=t.match(/\d{2,3}\s*[가-힣]\s*\d{4}/);if(p)return carOfNo(p[0]);for(const r of REF.veh||[]){const d=String(r.no||'').replace(/\D/g,'');if(d.length>=4&&t.replace(/\D/g,' ').split(' ').includes(d.slice(-4)))return r.n}return null}
+function parseFuelWb(wb,fname){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
   const hi=a.slice(0,30).findIndex(r=>{const h=r.map(hnorm).join('|');return /단가/.test(h)&&/(수량|리터|주유량)/.test(h)&&/(금액|합계|결제액)/.test(h)});if(hi<0)continue;
   const H=a[hi].map(hnorm),f=re=>H.findIndex(h=>re.test(h));
-  const c={no:f(/(차량번호|번호|호차|차량)/),d:f(/(일자|날짜|주유일|거래일|일시)/),up:f(/단가/),q:f(/(수량|리터|주유량)/),amt:f(/(금액|합계|결제액)/),km:f(/(km|계기판|주행)/i)};
-  for(const r of a.slice(hi+1)){const d=fDate(r[c.d]);const q=fNum(r[c.q]),amt=fNum(r[c.amt]);if(!d||(!q&&!amt))continue;const no=String(r[c.no]??'').trim();
-    out.push({no,car:carOfNo(no),d,up:fNum(r[c.up])||(q&&amt?Math.round(amt/q):null),q,amt:amt||(q&&fNum(r[c.up])?Math.round(q*fNum(r[c.up])):null),km:c.km>=0?fNum(r[c.km]):null})}}
-  return out}
+  const c={car:f(/(차량번호|호차|차량|차번)/),no:f(/^(no|번호|순번)$/i),d:f(/(일자|날짜|주유일|거래일|일시)/),up:f(/단가/),q:f(/(수량|리터|주유량)/),amt:f(/(금액|합계|결제액)/),km:f(/(km|계기판|주행)/i)};
+  if(c.car<0&&c.no>=0){const vs=a.slice(hi+1).map(r=>String(r[c.no]).trim()).filter(Boolean);if(vs.some(v=>/[가-힣]|\d{4}/.test(v)))c.car=c.no}
+  const ctx=carIn(n)||carIn(a.slice(0,hi).flat().join(' '))||carIn(fname);
+  for(const r of a.slice(hi+1)){const d=fDate(r[c.d]);const q=fNum(r[c.q]),amt=fNum(r[c.amt]);if(!d||(!q&&!amt))continue;const no=c.car>=0?String(r[c.car]??'').trim():'';
+    const car=(no&&(carOfNo(no)||carIn(no)))||ctx||null;
+    out.push({no,car,sheet:n,d,up:fNum(r[c.up])||(q&&amt?Math.round(amt/q):null),q,amt:amt||(q&&fNum(r[c.up])?Math.round(q*fNum(r[c.up])):null),km:c.km>=0?fNum(r[c.km]):null})}}
+  const unk=[...new Set(out.filter(x=>!x.car).map(x=>x.sheet))];
+  for(const sh of unk){const cars=expCars();const ans=prompt(`${fname} — ‘${sh}’ 시트의 주유 기록이 몇 호차인지 알 수 없습니다.\n호차 번호만 넣어 주세요 (예: 3). 비우면 이 시트는 넣지 않습니다.\n(${cars.join(', ')})`,'');const m=String(ans||'').match(/\d/);
+    if(m)for(const x of out)if(!x.car&&x.sheet===sh)x.car=m[0]+'호차'}
+  return out.filter(x=>x.car).map(({sheet,...x})=>x)}
 const fKey=x=>[x.car||x.no,x.d,x.q,x.amt].join('|');
 async function saveFuel(L){const have=new Set(fItems().map(fKey));const by={};let add1=0,dup=0;const unk=new Set();
-  for(const x of L){if(!x.car)unk.add(x.no||'(번호 없음)');if(have.has(fKey(x))){dup++;continue}have.add(fKey(x));const m=x.d.slice(0,7);(by[m]??=(FUEL[m]?.items||[]).slice()).push({...x,at:Date.now()});add1++}
+  for(const x of L){if(!x.car)unk.add(x.no||'(번호 없음)');if(have.has(fKey(x))){dup++;continue}const m=x.d.slice(0,7);(by[m]??=(FUEL[m]?.items||[]).slice()).push({...x,at:Date.now()});add1++}
   for(const [m,items] of Object.entries(by)){await db.doc('fuel/'+m).set({items});FUEL[m]={items}}
   return `주유 기록 ${L.length}건 읽음 → 새로 ${add1}건 저장${dup?`, 이미 있던 ${dup}건은 건너뜀`:''}\n${unk.size?`⚠ 호차를 알 수 없는 차량번호: ${[...unk].join(', ')} — 관리 → 기준값의 차량번호 칸에 넣어 주시면 호차로 묶입니다.\n`:''}`}
 const feff=()=>+CFG.feff||13;
@@ -3454,7 +3464,7 @@ function vFuel(){const ro=VIEW,all=fItems().map(x=>({...x,car:x.car||carOfNo(x.n
    <label>계기판 km (선택)<input id="fkm" inputmode="numeric" value="${e.km?num(e.km):''}"></label></div>
    <div class="bar" style="margin-top:10px"><button class="pri" id="fadd">${E?'고친 내용 저장':'적기'}</button>${E?'<button id="fcan">취소</button>':''}<span class="note" id="fst"></span></div>
    <p class="note" style="margin-bottom:0">여러 건은 <a href="#upload">관리 → 자료 올리기</a>에 주유 엑셀을 올리거나 붙여넣으면 한 번에 들어갑니다. (머리글: 번호 · 일자 · 단가 · 수량 · 금액)</p></div>`}
-  <h2>기록 (${lab(k)})</h2><div class="bar"><select id="ffc"><option value="">모든 호차</option>${cars.map(c=>`<option ${c===fc?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+  <h2>기록 (${lab(k)})</h2><div class="bar"><select id="ffc"><option value="">모든 호차</option>${cars.map(c=>`<option ${c===fc?'selected':''}>${esc(c)}</option>`).join('')}</select>${ro||!RL.length?'':`<button id="fclr" class="mini">이 기간 ${fc?esc(fc)+' ':''}기록 ${RL.length}건 모두 지우기</button>`}</div>
   ${RL.length?`<div class="scroll"><table><thead><tr><th>일자</th><th>호차</th><th>차량번호</th><th class="n">단가</th><th class="n">수량</th><th class="n">금액</th><th class="n">계기판 km</th>${ro?'':'<th></th>'}</tr></thead><tbody>${RL.map(x=>`<tr><td>${x.d} (${wd(x.d)})</td><td>${esc(x.car)}</td><td>${esc(x.no||'-')}</td><td class="n">${x.up?num(x.up)+'원':'-'}</td><td class="n">${x.q!=null?num(x.q)+'L':'-'}</td><td class="n">${won(+x.amt)}</td><td class="n">${x.km?num(x.km):'-'}</td>${ro?'':`<td style="white-space:nowrap"><button class="mini" data-fe="${x.m}|${x.i}">고치기</button> <button class="mini" data-fx="${x.m}|${x.i}">지우기</button></td>`}</tr>`).join('')}</tbody></table></div>`:'<p class="note">이 기간에 주유 기록이 없습니다.</p>'}`}
 function afterFuel(){document.querySelectorAll('[data-fp]').forEach(b=>b.onclick=()=>{S.fp=b.dataset.fp;S.fk=null;render()});
   $('#fk')?.addEventListener('change',e=>{S.fk=e.target.value;render()});$('#ffc')?.addEventListener('change',e=>{S.ffc=e.target.value;render()});if(VIEW)return;
@@ -3466,6 +3476,9 @@ function afterFuel(){document.querySelectorAll('[data-fp]').forEach(b=>b.onclick
     const it={car:$('#fc').value,no:$('#fno').value.trim(),d,up:up||(q&&amt?Math.round(amt/q):null),q,amt,km:n0($('#fkm').value),at:Date.now()};const es={};const cur=m=>es[m]??=(FUEL[m]?.items||[]).slice();
     if(S.fe){const [m,i]=S.fe.split('|');const L=cur(m);if(m===d.slice(0,7))L[+i]=it;else{L.splice(+i,1);cur(d.slice(0,7)).push(it)}}else cur(d.slice(0,7)).push(it);
     try{for(const [m,items] of Object.entries(es)){if(items.length){await db.doc('fuel/'+m).set({items});FUEL[m]={items}}else{await db.doc('fuel/'+m).delete();delete FUEL[m]}}S.fe=null;S.fk=S.fp==='week'?monOf(d):d.slice(0,7);render()}catch(e){$('#fst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}});
+  $('#fclr')?.addEventListener('click',async()=>{const P=S.fp||'month',k=$('#fk').value,fc=S.ffc||'';const key=x=>P==='week'?monOf(x.d):x.d.slice(0,7);
+    const hit=x=>key(x)===k&&(!fc||(x.car||carOfNo(x.no)||x.no)===fc);const n=fItems().filter(hit).length;if(!n||!confirm(`이 기간 주유 기록 ${n}건을 모두 지울까요? 되돌릴 수 없습니다.`))return;
+    try{for(const [m,v] of Object.entries(FUEL)){const items=(v.items||[]).filter(x=>!hit(x));if(items.length===(v.items||[]).length)continue;if(items.length){await db.doc('fuel/'+m).set({items});FUEL[m]={items}}else{await db.doc('fuel/'+m).delete();delete FUEL[m]}}render()}catch(e){alert('지우지 못했습니다')}});
   document.querySelectorAll('[data-fe]').forEach(b=>b.onclick=()=>{S.fe=b.dataset.fe;render();scrollTo(0,document.querySelector('#fd')?.getBoundingClientRect().top+scrollY-120)});
   document.querySelectorAll('[data-fx]').forEach(b=>b.onclick=async()=>{if(!confirm('이 주유 기록을 지울까요?'))return;const [m,i]=b.dataset.fx.split('|');const items=(FUEL[m]?.items||[]).filter((_,j)=>j!==+i);
     try{if(items.length){await db.doc('fuel/'+m).set({items});FUEL[m]={items}}else{await db.doc('fuel/'+m).delete();delete FUEL[m]}S.fe=null;render()}catch(e){alert('지우지 못했습니다')}})}
