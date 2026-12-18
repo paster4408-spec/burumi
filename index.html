@@ -3419,6 +3419,7 @@ async function saveFuel(L){const have=new Set(fItems().map(fKey));const by={};le
   for(const x of L){if(!x.car)unk.add(x.no||'(번호 없음)');if(have.has(fKey(x))){dup++;continue}have.add(fKey(x));const m=x.d.slice(0,7);(by[m]??=(FUEL[m]?.items||[]).slice()).push({...x,at:Date.now()});add1++}
   for(const [m,items] of Object.entries(by)){await db.doc('fuel/'+m).set({items});FUEL[m]={items}}
   return `주유 기록 ${L.length}건 읽음 → 새로 ${add1}건 저장${dup?`, 이미 있던 ${dup}건은 건너뜀`:''}\n${unk.size?`⚠ 호차를 알 수 없는 차량번호: ${[...unk].join(', ')} — 관리 → 기준값의 차량번호 칸에 넣어 주시면 호차로 묶입니다.\n`:''}`}
+const feff=()=>+CFG.feff||13;
 function fuelAgg(xs){const q=xs.reduce((a,x)=>a+(+x.q||0),0),amt=xs.reduce((a,x)=>a+(+x.amt||0),0);return{n:xs.length,q,amt,up:q?amt/q:null}}
 function kmIn(car,s,e){return Object.entries(DRS).filter(([d])=>d>=s&&d<=e).reduce((a,[,x])=>a+(x.cars?.[car]?.km||0),0)}
 function vFuel(){const ro=VIEW,all=fItems().map(x=>({...x,car:x.car||carOfNo(x.no)||x.no||'?'}));const today=dstr(new Date());
@@ -3437,9 +3438,10 @@ function vFuel(){const ro=VIEW,all=fItems().map(x=>({...x,car:x.car||carOfNo(x.n
   <div class="kpis k4"><div class="tile"><span>주유 횟수</span><b>${T.n}번</b>${dlt(T.n,PT?.n,v=>v+'번')}</div><div class="tile"><span>주유량</span><b>${num(Math.round(T.q*10)/10)}L</b>${dlt(T.q,PT?.q,v=>num(Math.round(v))+'L')}</div>
    <div class="tile"><span>주유 금액</span><b>${won(T.amt)}</b>${dlt(T.amt,PT?.amt,won)}</div><div class="tile"><span>평균 단가</span><b>${T.up?num(Math.round(T.up))+'원/L':'-'}</b>${dlt(T.up,PT?.up,v=>num(Math.round(v))+'원')}</div></div>
   <h2>호차별 (${lab(k)})</h2><div class="scroll"><table><thead><tr><th>호차</th><th class="n">횟수</th><th class="n">주유량</th><th class="n">금액</th><th class="n">평균 단가</th><th class="n">이동거리</th><th class="n">연비</th><th class="n">km당 기름값</th></tr></thead><tbody>
-  ${cars.map(c=>{const a=fuelAgg(inP.filter(x=>x.car===c)),km=kmIn(c,rng[0],rng[1]);return `<tr><td><b>${esc(c)}</b></td><td class="n">${a.n||'-'}</td><td class="n">${a.q?num(Math.round(a.q*10)/10)+'L':'-'}</td><td class="n">${won(a.amt)}</td><td class="n">${a.up?num(Math.round(a.up))+'원':'-'}</td><td class="n">${km?km.toFixed(1)+'km':'-'}</td><td class="n">${a.q&&km?(km/a.q).toFixed(1)+'km/L':'-'}</td><td class="n">${a.amt&&km?num(Math.round(a.amt/km))+'원':'-'}</td></tr>`}).join('')}
+  ${cars.map(c=>{const a=fuelAgg(inP.filter(x=>x.car===c)),km=kmIn(c,rng[0],rng[1]);return `<tr><td><b>${esc(c)}</b></td><td class="n">${a.n||'-'}</td><td class="n">${a.q?num(Math.round(a.q*10)/10)+'L':'-'}</td><td class="n">${won(a.amt)}</td><td class="n">${a.up?num(Math.round(a.up))+'원':'-'}</td><td class="n">${km?km.toFixed(1)+'km':'-'}</td><td class="n">${a.q&&km?(()=>{const e=km/a.q,B=feff(),j=e>=B?'좋음':e>=B*0.85?'보통':'주의';return `${e.toFixed(1)}km/L <span class="chip ${jcl(j)}">${j}</span>`})():'-'}</td><td class="n">${a.amt&&km?num(Math.round(a.amt/km))+'원':'-'}</td></tr>`}).join('')}
   <tr><td><b>합계</b></td><td class="n"><b>${T.n}</b></td><td class="n"><b>${num(Math.round(T.q*10)/10)}L</b></td><td class="n"><b>${won(T.amt)}</b></td><td class="n">${T.up?num(Math.round(T.up))+'원':'-'}</td><td colspan="3"></td></tr></tbody></table></div>
-  <p class="note">이동거리는 올린 차량 경로에서 계산합니다. 연비는 주유한 날과 달린 날이 어긋날 수 있어 한 달 단위로 보는 것이 정확합니다.</p>
+  <p class="note">차량: 스타리아 하이브리드 (휘발유). 연비 기준 <b>${feff()}km/L</b> — 이상이면 좋음, 85% 이상이면 보통, 그 아래는 주의. 이동거리는 올린 차량 경로에서 계산하며, 주유한 날과 달린 날이 어긋날 수 있어 연비는 월간으로 보는 것이 정확합니다.</p>
+  ${ro?'':`<div class="bar"><label class="note">연비 기준 (km/L) <input id="feff" value="${feff()}" inputmode="decimal" style="width:80px"></label><button id="feffs">저장</button><span class="note" id="feffst"></span></div>`}
   <h2>${P==='week'?'주별':'월별'} 흐름 (최근 12)</h2><div class="scroll"><table><thead><tr><th>${P==='week'?'주':'달'}</th><th class="n">횟수</th><th class="n">주유량</th><th class="n">금액</th><th class="n">평균 단가</th>${cars.map(c=>`<th class="n">${esc(c)}</th>`).join('')}</tr></thead><tbody>
   ${keys.slice(0,12).map(x=>{const xs=all.filter(y=>key(y)===x),a=fuelAgg(xs);return `<tr><td>${lab(x)}</td><td class="n">${a.n}</td><td class="n">${num(Math.round(a.q*10)/10)}L</td><td class="n">${won(a.amt)}</td><td class="n">${a.up?num(Math.round(a.up))+'원':'-'}</td>${cars.map(c=>`<td class="n">${won(fuelAgg(xs.filter(y=>y.car===c)).amt)}</td>`).join('')}</tr>`}).join('')}</tbody></table></div>
   ${ro?'':`<h2>${E?'주유 기록 고치기':'주유 적기'}</h2><div class="card"><div class="vform">
@@ -3458,6 +3460,7 @@ function afterFuel(){document.querySelectorAll('[data-fp]').forEach(b=>b.onclick
   $('#fk')?.addEventListener('change',e=>{S.fk=e.target.value;render()});$('#ffc')?.addEventListener('change',e=>{S.ffc=e.target.value;render()});if(VIEW)return;
   const n0=v=>{const x=fNum(v);return x==null?null:x};
   $('#fcan')?.addEventListener('click',()=>{S.fe=null;render()});
+  $('#feffs')?.addEventListener('click',async()=>{const v=parseFloat($('#feff').value);if(!(v>3&&v<40)){$('#feffst').textContent='3~40 사이 숫자로 넣어 주세요.';return}try{await db.doc('config/main').set({...CFG,feff:v});CFG.feff=v;render()}catch(e){$('#feffst').textContent='저장하지 못했습니다 ('+(e.code||e)+')'}});
   $('#fadd').addEventListener('click',async()=>{const d=$('#fd').value;const up=n0($('#fup').value),q=n0($('#fq').value);let amt=n0($('#famt').value);if(amt==null&&up&&q)amt=Math.round(up*q);
     if(!d||(!q&&!amt)){$('#fst').textContent='일자와 수량(또는 금액)을 넣어 주세요.';return}
     const it={car:$('#fc').value,no:$('#fno').value.trim(),d,up:up||(q&&amt?Math.round(amt/q):null),q,amt,km:n0($('#fkm').value),at:Date.now()};const es={};const cur=m=>es[m]??=(FUEL[m]?.items||[]).slice();
