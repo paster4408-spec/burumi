@@ -3134,10 +3134,10 @@ function mergeBlocks(L){const b=L.map(x=>[...x]).sort((p,q)=>p[1]-q[1]),o=[];for
 let STAFF=null;
 const GRPDEF=[{g:'GS렌트카 정직원',good:95,ok:85},{g:'캔버스 지원',good:90,ok:80},{g:'BSM 하청',good:95,ok:85},{g:'신입',good:85,ok:75}];
 const STAFFDEF={grp:GRPDEF,v:[
- {n:'김학배',g:'GS렌트카 정직원',t:'주간',b:''},{n:'우남일',g:'GS렌트카 정직원',t:'주간',b:''},{n:'이운영',g:'GS렌트카 정직원',t:'주간',b:''},{n:'홍대의',g:'GS렌트카 정직원',t:'주간',b:''},
- {n:'김준영',g:'GS렌트카 정직원',t:'야간 (13시 시작)',b:'15:00-18:00'},
- {n:'박진형',g:'캔버스 지원',t:'풀타임 지원',b:''},{n:'김도형',g:'캔버스 지원',t:'2시간 지원',b:''},
- {n:'박형민',g:'BSM 하청',t:'평일 주간',b:''},{n:'신민수',g:'BSM 하청',t:'주말',b:''},{n:'김대홍',g:'BSM 하청',t:'평일 주간 · 신입',b:'',nw:true}]};
+ {n:'김학배',g:'GS렌트카 정직원',t:'주간',b:''},{n:'우남일',g:'GS렌트카 정직원',t:'주간',b:'',alt:true},{n:'이운영',g:'GS렌트카 정직원',t:'주간',b:'',alt:true},{n:'홍대의',g:'GS렌트카 정직원',t:'주간',b:''},
+ {n:'김준영',g:'GS렌트카 정직원',t:'야간 (13시 시작)',b:'15:00-18:00',fx:true},
+ {n:'박진형',g:'캔버스 지원',t:'풀타임 지원',b:''},{n:'김도형',g:'캔버스 지원',t:'2시간 지원',b:'',fx:true},
+ {n:'박형민',g:'BSM 하청',t:'평일 주간',b:'',fx:true,car:'2호차',ot:'2,3,4'},{n:'신민수',g:'BSM 하청',t:'주말',b:''},{n:'김대홍',g:'BSM 하청',t:'평일 주간 · 신입',b:'',nw:true}]};
 const stf=()=>STAFF||STAFFDEF;
 const stOfN=n=>stf().v.find(x=>x.n===n)||null;
 const grpOf=n=>{const s=stOfN(n);return s?.nw?'신입':(s?.g||'')};
@@ -3216,7 +3216,8 @@ function drsOf(d){const k=dayCalc(d),r={d,cars:{},drv:{}};
   for(const [c,x] of Object.entries(k.cars))r.cars[c]={sty:x.sty.j,sp:x.z.sp,spn:x.z.spn,spx:x.z.spx,ha:x.z.ha,hd:x.z.hd,j:x.j,on:x.on,off:x.off,mv:Math.round(x.z.mv/60),km:+km1(x.z.dm),A:x.z.A,o:x.z.o,rest:x.z.r+x.z.m,x:x.z.x,st:x.z.stops.length,stm:x.z.stops.reduce((s,q)=>s+q[1]-q[0],0)};
   for(const [n,o] of Object.entries(k.drv))r.drv[n]={sc:o.sc,sty:o.sty.j,sp:o.sp,spn:o.spn,spx:o.spx,ha:o.ha,hd:o.hd,j:o.j,in:o.inT,out:o.outT,cars:o.cars,sched:o.sched,on:o.on,late:o.late,early:o.early,rest:o.rest,x:o.x,mv:Math.round(o.mv/60),km:+km1(o.dm),A:o.A,done:o.done,st:o.stops.length,stm:o.stops.reduce((s,q)=>s+q[2]-q[1],0),bE:o.bE,bL:o.bL,bN:o.bN};
   r.off=k.off;r.v=3;return r}
-const isHolD=d=>/휴일/.test(REF.hol?.[d]||'');
+const FIXHOL=['01-01','03-01','05-05','06-06','08-15','10-03','10-09','12-25'];
+const isHolD=d=>/휴일/.test(REF.hol?.[d]||'')||!!SCH[d]?.hol||FIXHOL.includes(String(d).slice(5));
 const isWkEnd=d=>[0,6].includes(ds(d).getDay());
 const wkPool=()=>stf().v.filter(x=>x.n&&!/주말|야간|2시간/.test(x.t||'')).map(x=>x.n);
 const wkSlot=d=>ds(d).getDay()===6?'토요일 08:00~13:00':ds(d).getDay()===0?'':isHolD(d)?'공휴일 08:00~18:00':'';
@@ -3224,7 +3225,41 @@ function autoCar(d){const r=DRV[d]||{};let best=null,bm=-1;for(const c of Object
 function autoSchOf(d,wk,car){const dw=ds(d).getDay(),M=stf().v.find(x=>/주말/.test(x.t||''))?.n||'신민수',B=[];
   if(dw===0)B.push([M,480,1080]);else if(dw===6){if(wk)B.push([wk,480,780]);B.push([M,780,1080])}else if(isHolD(d)){if(wk)B.push([wk,480,1080])}else return null;
   return {d,src:'auto',wk:wk||'',cars:B.length?{[car]:B}:{},att:[...new Set(B.map(b=>b[0]))],off:[],up:Date.now()}}
-async function ensureAutoSch(d,wk){if(SCH[d]&&SCH[d].src!=='auto')return false;if(!(isWkEnd(d)||isHolD(d)))return false;const v=autoSchOf(d,wk??SCH[d]?.wk??'',autoCar(d));if(!v)return false;await db.doc('sch/'+d).set(v);SCH[d]=v;return true}
+async function ensureAutoSch(d,wk){if(SCH[d]&&SCH[d].src!=='auto'&&Object.keys(SCH[d].cars||{}).length)return false;if(!(isWkEnd(d)||isHolD(d)))return false;const v=autoSchOf(d,wk??SCH[d]?.wk??'',autoCar(d));if(!v)return false;if(SCH[d]?.hol)v.hol=true;if(SCH[d]?.notes)v.notes=SCH[d].notes;await db.doc('sch/'+d).set(v);SCH[d]=v;return true}
+// ---------- 다음 주 근무표 자동 (순환) ----------
+const ROT=['6호차','1호차','3호차','4호차','5호차'];const rotNext=c=>{const i=ROT.indexOf(c);return i<0?c:ROT[(i+1)%ROT.length]};
+const sflag=(n,k)=>{const a=stOfN(n);return a&&a[k]!==undefined?a[k]:STAFFDEF.v.find(x=>x.n===n)?.[k]};
+function schWeeks(){return [...new Set(Object.keys(SCH).filter(d=>Object.keys(SCH[d].cars||{}).length&&!isWkEnd(d)).map(d=>add(d,-((ds(d).getDay()+6)%7))))].sort()}
+function cutBy(L,F){let out=L.map(x=>[...x]);for(const f of F){const n=[];for(const b of out){if(b[2]<=f[1]||b[1]>=f[2]){n.push(b);continue}if(b[1]<f[1])n.push([b[0],b[1],f[1]]);if(b[2]>f[2])n.push([b[0],f[2],b[2]])}out=n}return out}
+function genDay(src,dst){const fx=n=>!!sflag(n,'fx'),cars={},main={},SC=src.cars||{},M=src.main||{};
+  const H={};for(const L of Object.values(SC))for(const b of L)if(b[0]&&b[0]!==BRK&&!fx(b[0])){const h=H[b[0]]??=[b[1],b[2]];h[0]=Math.min(h[0],b[1]);h[1]=Math.max(h[1],b[2])}
+  const hrs=n=>{const h=H[n];if(!h)return null;if(sflag(n,'alt'))return h[1]<=1000?[480,1080]:[450,990];return h};
+  const prev=c=>ROT[(ROT.indexOf(c)+ROT.length-1)%ROT.length];
+  for(const c of Object.keys(SC)){let L=SC[c].map(x=>[...x]);const own=(M[c]&&fx(M[c]))||!ROT.includes(c);
+    if(own){cars[c]=L;if(M[c])main[c]=M[c];continue}
+    const old=M[c],nw=M[prev(c)]||old;main[c]=nw;
+    L=L.map(b=>b[0]===old?[nw,b[1],b[2]]:b);const hr=hrs(nw);
+    if(hr){const [s0,e0]=hr,F=L.filter(b=>fx(b[0])),mv=L.filter(b=>!fx(b[0])).sort((p,q)=>p[1]-q[1]);
+      let K=mv.filter(b=>b[2]>s0&&b[1]<e0).map(b=>[b[0],Math.max(b[1],s0),Math.min(b[2],e0)]);
+      const ow=K.filter(b=>b[0]===nw);if(ow.length){if(ow[0][1]>s0)ow[0][1]=s0;const la=ow[ow.length-1];if(la[2]<e0&&!K.some(b=>b[1]>=la[2]))la[2]=e0}else K.push([nw,s0,e0]);
+      K=K.filter(b=>!(b[0]===BRK&&(b[1]<=s0+0&&K.every(x=>x[0]!==nw||x[1]>=b[2]))));
+      L=F.concat(cutBy(K,F))}
+    cars[c]=L}
+  const dw=ds(dst).getDay();for(const c in cars){const nm=main[c];if(!nm||!sflag(nm,'ot'))continue;const days=String(sflag(nm,'ot')).split(',').map(Number);let L=cars[c].sort((p,q)=>p[1]-q[1]);
+    if(days.includes(dw)){const last=L.filter(b=>b[0]===nm).pop();if(last&&last[2]<1140){if(last[2]>=1080)last[2]=1140;else L.push([nm,1080,1140])}}else L=L.filter(b=>!(b[0]===nm&&b[1]>=1080)).map(b=>b[0]===nm&&b[2]>1080?[b[0],b[1],1080]:b);cars[c]=L}
+  for(const c in cars)cars[c]=mergeBlocks(cars[c]);
+  const names=new Set();for(const L of Object.values(cars))for(const b of L)if(b[0]&&b[0]!==BRK)names.add(b[0]);
+  const att=[...new Set([...names,...(src.att||[]).filter(n=>!names.has(n)&&!(src.absent||[]).includes(n))])];
+  const notes={...(src.notes||{})};for(const n of names)if(sflag(n,'alt')){const h=hrs(n);if(h)notes[n]=`${mm(h[0])} - ${mm(h[1])}`}
+  return {d:dst,cars,main,off:[],att,absent:[...(src.absent||[])],notes,src:'rot',up:Date.now()}}
+async function genNextWeek(){const W=schWeeks();if(!W.length){alert('근무표가 들어간 주가 없습니다.');return}const sm=W[W.length-1],dm=add(sm,7);let log='',made=[];
+  const ex=[0,1,2,3,4].map(i=>add(dm,i)).filter(d=>SCH[d]&&SCH[d].src!=='rot');if(ex.length&&!confirm(`${ex.map(d=>md(d)).join(', ')}에는 이미 근무표가 있습니다. 자동으로 만든 근무표로 바꿀까요?\n(취소하면 그 날짜는 그대로 두고 나머지만 만듭니다)`))ex.forEach(d=>made.push('skip:'+d));
+  for(let i=0;i<5;i++){const dd=add(dm,i);if(made.includes('skip:'+dd)){log+=`${md(dd)}(${wd(dd)}): 기존 근무표 그대로\n`;continue}
+    if(isHolD(dd)){log+=`${md(dd)}(${wd(dd)}): 공휴일 → 주말·공휴일 방식\n`;continue}
+    let src=SCH[add(sm,i)];if(!src||!Object.keys(src.cars||{}).length){for(let k=i;k>=0&&!(src&&Object.keys(src.cars||{}).length);k--)src=SCH[add(sm,k)];if(!src||!Object.keys(src.cars||{}).length)for(let k=i;k<5&&!(src&&Object.keys(src.cars||{}).length);k++)src=SCH[add(sm,k)]}
+    if(!src||!Object.keys(src.cars||{}).length){log+=`${md(dd)}(${wd(dd)}): 바탕이 될 근무표가 없음\n`;continue}
+    const v=genDay(src,dd);await db.doc('sch/'+dd).set(v);SCH[dd]=v;made.push(dd);log+=`${md(dd)}(${wd(dd)}) 근무표 만듦 (${md(src.d)} 근무표에서 한 칸씩 이동)\n`}
+  S.sd=dm;S.sdraft=null;S.rotlog=log;render()}
 async function saveDrs(d){await loadDrv(d);await db.doc('drs/'+d).set(drsOf(d))}
 async function loadDrv(d){if(DRVL[d])return;if(db?.fetchPre){const r=await db.fetchPre('drv/'+d+'_');for(const [,v] of r)(DRV[v.d]??={})[v.car]=v}DRVL[d]=true}
 const jcl=j=>j==='좋음'?'gA':j==='보통'?'gC':j==='주의'?'gD':'';
@@ -3316,7 +3351,7 @@ function schCars(){const s=new Set(Object.keys(SCH[S.sd]?.cars||{}));for(const d
 function vSched(){
   if(!S.sd)S.sd=dcur||DD().pop()||dstr(new Date());const d=S.sd,sc=S.sdraft?.d===d?S.sdraft:{d,cars:structuredClone(SCH[d]?.cars||{}),main:{...(SCH[d]?.main||{})},off:[...(SCH[d]?.off||[])]};S.sdraft=sc;
   const cars=schCars(),ro=VIEW;const prev=Object.keys(SCH).filter(x=>x<d).sort().pop();
-  return `<h1>근무표</h1><div class="bar"><label>날짜 <input type="date" id="sdate" value="${d}"></label><span class="note">${SCH[d]?'저장된 근무표가 있습니다':'아직 저장된 근무표가 없습니다'}</span>${ro?'':`<span class="sp"></span>${prev?`<button id="scopy">${md(prev)}(${wd(prev)}) 근무표 불러오기</button>`:''}`}</div>
+  return `<h1>근무표</h1><div class="bar"><label>날짜 <input type="date" id="sdate" value="${d}"></label><span class="note">${SCH[d]?'저장된 근무표가 있습니다':'아직 저장된 근무표가 없습니다'}</span></div><div class="bar"><span class="note">저장된 근무표:</span>${S.rotlog?`</div><div class="okb" style="white-space:pre-line"><b>다음 주 근무표를 만들었습니다.</b> 순환 기사님은 6→1→3→4→5→6호차로 한 칸씩 옮겼고, 박형민(2호차)·김준영·김도형 기사님은 그대로입니다. 우남일·이운영 기사님 근무시간은 지난주와 반대로 바꿨습니다. 날짜를 눌러 확인하고, 다른 곳만 고쳐 주세요.\n${esc(S.rotlog)}</div><div class="bar">`:''}${Object.keys(SCH).sort().slice(-14).map(x=>`<button class="mini ${x===d?'pri':''}" data-sgo="${x}">${md(x)}(${wd(x)})${SCH[x].hol?' 공휴일':''}</button>`).join('')}${ro?'':`<span class="sp"></span>${(()=>{const W=schWeeks();if(!W.length)return '';const dm=add(W[W.length-1],7);return `<button class="pri" id="rotgen" title="순환 기사님은 6→1→3→4→5→6호차로 한 칸씩 이동 (2호차 박형민 고정)">다음 주(${md(dm)}~${md(add(dm,4))}) 근무표 자동으로 만들기</button>`})()}${prev?`<button id="scopy">${md(prev)}(${wd(prev)}) 근무표 불러오기</button>`:''}`}</div>
   ${ro?'':`<div class="okb"><b>근무표 엑셀을 그대로 올려도 됩니다.</b> 관리 → 자료 올리기에 근무표 엑셀을 올리면 시트마다(날짜마다) 자동으로 들어갑니다. 아래에서는 고칠 것만 고치면 됩니다.</div><p class="note">한 줄에 한 구간씩 넣습니다. 쉬는 구간은 기사 칸에 <b>비상대기</b>라고 쓰거나 ‘대기’ 단추를 누르세요. 중간에 들어가는 기사님은 그 시간만 따로 줄을 넣으면 됩니다. 시간은 07:00 또는 0700처럼 씁니다.</p>`}
   <div class="schg">${cars.map(c=>{const L=(sc.cars[c]||[]).slice().sort((a,b)=>a[1]-b[1]);return `<div class="card"><h3 style="margin:0 0 6px">${esc(c)} ${ro?(sc.main[c]?'· '+esc(sc.main[c]):''):`<input data-main="${esc(c)}" value="${esc(sc.main[c]||'')}" placeholder="주 담당 기사" style="width:120px">`}</h3>
     <table class="sch"><tbody>${L.map((x,i)=>ro?`<tr><td>${mm(x[1])}~${mm(x[2])}</td><td>${x[0]===BRK?'<span class="note">비상대기</span>':esc(x[0])}</td></tr>`:`<tr data-c="${esc(c)}" data-i="${i}"><td><input class="ts" value="${mm(x[1])}" aria-label="시작"></td><td>~</td><td><input class="te" value="${mm(x[2])}" aria-label="끝"></td><td><input class="tn" value="${esc(x[0])}" list="dnames" aria-label="기사"></td><td><button class="mini" data-x>×</button></td></tr>`).join('')}</tbody></table>
@@ -3329,6 +3364,8 @@ function readSched(){const sc=S.sdraft;const cars={};let bad=0;
     if(s==null||e==null||e<=s||!n){if(tr.querySelector('.ts').value||tr.querySelector('.te').value)bad++;return}(cars[c]??=[]).push([/대기/.test(n)?BRK:n,s,e])});
   document.querySelectorAll('[data-main]').forEach(i=>{sc.main[i.dataset.main]=i.value.trim()});sc.cars=cars;sc.off=($('#soff')?.value||'').split(/[,，、\s]+/).map(x=>x.trim()).filter(Boolean);return bad}
 function afterSched(){
+  document.querySelectorAll('[data-sgo]').forEach(b=>b.addEventListener('click',()=>{S.sd=b.dataset.sgo;S.sdraft=null;render()}));
+  $('#rotgen')?.addEventListener('click',async e=>{e.target.disabled=true;try{await genNextWeek()}catch(x){alert('만들지 못했습니다: '+x.message);render()}});
   $('#sdate')?.addEventListener('change',e=>{if(e.target.value){S.sd=e.target.value;S.sdraft=null;e.target.blur();render()}});if(VIEW)return;
   const keep=()=>{const sc=S.sdraft,raw={};document.querySelectorAll('tr[data-c]').forEach(tr=>{(raw[tr.dataset.c]??=[]).push([tr.querySelector('.tn').value.trim(),tmin(tr.querySelector('.ts').value)??0,tmin(tr.querySelector('.te').value)??0])});
     document.querySelectorAll('[data-main]').forEach(i=>{sc.main[i.dataset.main]=i.value.trim()});sc.cars=raw;sc.off=($('#soff')?.value||'').split(/[,，、\s]+/).filter(Boolean)};
@@ -3697,25 +3734,30 @@ function parseSchedWb(wb){const out=[];
     const rowT=[];let end=hi+1;for(let r=hi+1;r<a.length;r++){const m=String(a[r][0]).match(/(\d{1,2}):(\d{2})\s*[~\-]\s*(\d{1,2}):(\d{2})/);if(!m)break;rowT[r]=[+m[1]*60+ +m[2],+m[3]*60+ +m[4]];end=r}
     const mg=(ws['!merges']||[]);const span=(r,c)=>{const g=mg.find(g=>g.s.r===r&&g.s.c===c);return g?g.e.r:r};
     const tp=x=>{const m=String(x).trim().match(/^(\d{1,2}):?(\d{2})$/);return m&&+m[1]<25&&+m[2]<60?+m[1]*60+ +m[2]:null};
-    const cars={};let fix=0;
+    const cars={},rides={};let fix=0;const hol=/공휴일|휴일/.test(title);
+    const pr=a.slice(0,hi).find(r=>hnorm(r[0]).includes('차량번호'));const pmis=[];if(pr){const pm={};for(let c=1;c<pr.length;c++){const pv=String(pr[c]||'').trim();const pc=/\d{4}/.test(pv)?carOfNo(pv):null;if(pc)pm[c]=pc}if(Object.keys(pm).length&&new Set(Object.values(pm)).size===Object.keys(pm).length){const nm={};for(const c in pm){if(cols[c]&&cols[c]!==pm[c])pmis.push(`${String(pr[c]).trim()} → ${pm[c]}`);const nm0=String(a[hi][c]||'').replace(/[\s\-_]*\d+\s*호차\s*$/,'').trim();cols[c]=pm[c];if(nm0)nm[pm[c]]=nm0}for(const k in main)delete main[k];Object.assign(main,nm)}}
     for(const c in cols){const car=cols[c];for(let r=hi+1;r<=end;r++){const v=String(a[r][c]||'').trim();if(!v)continue;
-      const L=v.split(/\n+/).map(x=>x.trim()).filter(Boolean);const tl=L.find(x=>/\d{1,2}:?\d{2}\s*[~\-]/.test(x))||'';const nm=(L.find(x=>x!==tl)||'').replace(/\s+/g,'');
+      const L=v.split(/\n+/).map(x=>x.trim()).filter(Boolean);const tl=L.find(x=>/\d{1,2}:?\d{2}\s*[~\-]/.test(x))||'';const nm=(L.find(x=>x!==tl)||tl.replace(/\d{1,2}:?\d{2}\s*[~\-]\s*\d{1,2}:?\d{2}/,'')||'').replace(/\s+/g,'');
       const tm=tl.split(/[~\-]/).map(x=>x.trim());let s=tp(tm[0]),e=tp(tm[1]||'');const rs=rowT[r]?.[0],re=rowT[span(r,+c)]?.[1];
       if(s==null)s=rs;if(e==null||e<=s){e=re;fix++}if(s==null||e==null||e<=s)continue;
+      if(/\d/.test(nm)||nm.length>12)continue;
+      const rd=nm.match(/^(.+?)\((동승|교육)\)$/);if(rd){const t=rd[1];(rides[t]??=[]).push(`${car} ${mm(s)}~${mm(e)}`);if(main[car]){(cars[car]??=[]).push([main[car],s,e])}continue}
       (cars[car]??=[]).push([/대기/.test(nm)?BRK:(nm||main[car]||''),s,e])}}
     const bi=a.findIndex((r,i)=>i>end&&hnorm(r[0])==='근무'&&hnorm(r[1])==='호차');const att=[],notes={},absent=[];
     if(bi>=0){const h=a[bi].map(hnorm),ci=k=>h.findIndex(x=>x===k),cN=ci('특이사항'),cA=ci('출근'),cE=ci('추가근무');
       for(let r=bi+1;r<a.length;r++){const nm=String(a[r][0]||'').replace(/\s+/g,'');if(!nm)continue;const nt=[cE>=0&&a[r][cE]?'추가근무 '+a[r][cE]:'',cN>=0?String(a[r][cN]||'').trim():''].filter(Boolean).join(' · ');if(nt)notes[nm]=nt;
         if(cA>=0&&/o|○|◯|O/i.test(String(a[r][cA])))att.push(nm);else absent.push(nm)}}
+    for(const [t,L] of Object.entries(rides)){notes[t]=[notes[t],'동승 '+L.join(', ')].filter(Boolean).join(' · ');if(!att.includes(t))att.push(t);const k=absent.indexOf(t);if(k>=0)absent.splice(k,1)}
+    if(bi<0)for(const L of Object.values(cars))for(const b of L)if(b[0]&&b[0]!==BRK&&!att.includes(b[0]))att.push(b[0]);
     const off=absent.filter(n=>/연차|휴가|병가|휴무|반차/.test(notes[n]||''));
-    out.push({d,cars,main,off,att,absent,notes,fix,src:'excel'})}
+    out.push({d,cars,main,off,att,absent:hol?[]:absent,notes,fix,hol,pmis,src:'excel'})}
   return out}
 async function saveScheds(L){let log='';const ds2=[];
-  for(const x of L){const old=SCH[x.d];const v={d:x.d,cars:x.cars,main:x.main,off:x.off,att:x.att,absent:x.absent,notes:x.notes,src:'excel',up:Date.now()};
+  for(const x of L){const old=SCH[x.d];const v={d:x.d,cars:x.cars,main:x.main,off:x.off,att:x.att,absent:x.absent,notes:x.notes,src:'excel',up:Date.now()};if(x.hol)v.hol=true;
     const same=old&&JSON.stringify([old.cars,old.main,old.off||[],old.notes||{}])===JSON.stringify([v.cars,v.main,v.off,v.notes]);
     if(same){log+=`${md(x.d)}(${wd(x.d)}) 근무표: 이미 같은 내용이 있습니다\n`;continue}
     await db.doc('sch/'+x.d).set(v);SCH[x.d]=v;ds2.push(x.d);
-    const nb=Object.values(x.cars).reduce((s,b)=>s+b.length,0);log+=`${md(x.d)}(${wd(x.d)}) 근무표 ${old?'바꿈':'저장'}: ${Object.keys(x.cars).length}대 · ${nb}구간${x.fix?` (시간이 잘못 적힌 ${x.fix}칸은 칸 위치로 시간을 맞춤)`:''}${x.absent.length?` · 출근 표시 없음: ${x.absent.map(n=>n+(x.notes[n]?`(${x.notes[n]})`:'')).join(', ')}`:''}\n`}
+    const nb=Object.values(x.cars).reduce((s,b)=>s+b.length,0);log+=`${md(x.d)}(${wd(x.d)}) 근무표 ${old?'바꿈':'저장'}: ${x.hol&&!nb?'공휴일 (주말·공휴일 방식으로 자동 평가)':`${Object.keys(x.cars).length}대 · ${nb}구간`}${x.pmis?.length?` · 호차는 차량번호 기준으로 맞춤 (${x.pmis.join(', ')})`:''}${x.fix?` (시간이 잘못 적힌 ${x.fix}칸은 칸 위치로 시간을 맞춤)`:''}${x.absent.length?` · 출근 표시 없음: ${x.absent.map(n=>n+(x.notes[n]?`(${x.notes[n]})`:'')).join(', ')}`:''}\n`}
   for(const d of ds2)if(DRS[d]||DRV[d])await saveDrs(d);
   if(ds2.length){dcur=ds2[ds2.length-1];S.sdraft=null}
   return log}
