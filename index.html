@@ -2451,7 +2451,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['일','월','화','수','목','금','토'];
 const DEF={dup:5,bdup:5,minreq:100,cutoff:'21:00',minsat:3,
- k:[{id:'rfr',n:'실질실패율',low:1,g:0.04,w:0.055,pt:40,f:'p1'},{id:'sat',n:'서비스 만족률',low:0,g:0.70,w:0.50,pt:20,f:'p0'},{id:'ns',n:'노쇼율',low:1,g:0.06,w:0.075,pt:15,f:'p1'},{id:'cc',n:'배차 후 취소율',low:1,g:0.22,w:0.25,pt:10,f:'p1'},{id:'wait',n:'평균 대기(분)',low:1,g:3.5,w:4.0,pt:15,f:'m'}],
+ k:[{id:'rfr',n:'배차실패율',low:1,g:0.05,w:0.065,pt:40,f:'p1'},{id:'sat',n:'서비스 만족률',low:0,g:0.70,w:0.50,pt:20,f:'p0'},{id:'ns',n:'노쇼율',low:1,g:0.06,w:0.075,pt:15,f:'p1'},{id:'cc',n:'배차 후 취소율',low:1,g:0.22,w:0.25,pt:10,f:'p1'},{id:'wait',n:'평균 대기(분)',low:1,g:3.5,w:4.0,pt:15,f:'m'}],
  gr:{A:85,B:70,C:50}};
 let HIST={days:{},weeks:{}}, REF={stops:{},hol:{},veh:[]}, BUL=new Set(), CFG=structuredClone(DEF), DAYS={}, PARTS={}, MEMO={}, db=null, loaded=false, cur=null, ALLK=null, FIN=null;
 const S={};
@@ -2479,11 +2479,11 @@ function buildFinal(){
   FIN=new Set();const win=CFG.dup*60;
   for(const k in by){const a=by[k].sort((x,y)=>x[0]-y[0]);
     for(let i=0;i<a.length;i++){let fin=true;for(let j=i+1;j<a.length&&a[j][0]<=a[i][0]+win;j++){if(a[j][0]>a[i][0]){fin=false;break}}if(fin)FIN.add(a[i][1])}}
-  // 배차불가 (주간회의 기준): 실패 뒤 bdup분 안에 같은 번호가 운행 완료됐거나, bdup분 안 앞선 실패가 있으면 뺌
+  // 배차불가 (주간평가 기준): 실패 뒤 bdup분 안에 같은 번호가 다시 요청해 배차됐거나(취소·미탑승 포함), bdup분 안 앞선 실패가 있으면 뺌
   BUL=new Set();const bw=(CFG.bdup??5)*60;
   for(const k in by){const a=by[k];
     for(let i=0;i<a.length;i++){const [t,r]=a[i];if(r[2]!=='배차 실패')continue;let b=1;
-      if(bw>0&&k!=='-'){for(let j=i+1;j<a.length&&a[j][0]<=t+bw;j++)if(a[j][0]>t&&a[j][1][2]==='운행 완료'){b=0;break}
+      if(bw>0&&k!=='-'){for(let j=i+1;j<a.length&&a[j][0]<=t+bw;j++)if(a[j][0]>t&&a[j][1][2]!=='배차 실패'){b=0;break}
         if(b)for(let j=i-1;j>=0&&a[j][0]>=t-bw;j--)if(a[j][0]<t&&a[j][1][2]==='배차 실패'){b=0;break}}
       if(b)BUL.add(r)}}
 }
@@ -2491,14 +2491,15 @@ function buildFinal(){
 const MC={};
 function metrics(d){
   if(MC[d])return MC[d];
-  const rs=DAYS[d]||[];const arc=!DAYS[d]&&!!SUMD[d];const m=arc?{...structuredClone(SUMD[d].m),rows:[],arc:true}:{req:rs.length,done:0,fail:0,rreq:0,rfail:0,ns:0,cc:0,sat:0,mid:0,ws:0,wn:0,w10:0,bul:0,veh:{},pax:0,first:null,last:null,rows:rs};
+  const rs=DAYS[d]||[];const arc=!DAYS[d]&&!!SUMD[d];const m=arc?{...structuredClone(SUMD[d].m),rows:[],arc:true}:{req:rs.length,done:0,fail:0,uq:0,rreq:0,rfail:0,ns:0,cc:0,sat:0,mid:0,ws:0,wn:0,w10:0,bul:0,veh:{},pax:0,first:null,last:null,rows:rs};
   for(const r of rs){const st=r[2],f=FIN.has(r);
     if(st==='운행 완료'){m.done++;m.pax+=r[8]||0;if(r[1]){const v=m.veh[r[1]]??=[0,0];v[0]++;v[1]+=r[8]||0}if(r[6]!=null){let w=r[6]-r[5];if(w<0)w+=86400;if(w<=10800){const x=Math.round(w/6)/10;m.ws+=x;m.wn++;if(x>10)m.w10++}}}
     if(BUL.has(r))m.bul++;
-    if(st==='배차 실패')m.fail++; if(f){m.rreq++;if(st==='배차 실패')m.rfail++}
+    if(st==='배차 실패')m.fail++; if(f)m.uq++
     if(st.startsWith('미탑승'))m.ns++; if(st==='배차 후 취소')m.cc++;
     if(r[9]==='만족')m.sat++; if(r[9]==='보통')m.mid++;
     if(m.first==null||r[5]<m.first)m.first=r[5]; if(m.last==null||r[5]>m.last)m.last=r[5];}
+  if(arc&&m.uq==null)m.uq=m.rreq;m.rreq=m.done+(m.bul||0);m.rfail=m.bul||0;
   m.rfr=m.rreq?m.rfail/m.rreq:null;m.ns_r=m.req?m.ns/m.req:null;m.cc_r=m.req?m.cc/m.req:null;
   m.ev=m.sat+m.mid;m.satr=m.ev?m.sat/m.ev:null;m.wait=m.wn?r1(m.ws/m.wn):null;
   m.val={rfr:m.rfr,sat:m.satr,ns:m.ns_r,cc:m.cc_r,wait:m.wait};
@@ -2582,7 +2583,7 @@ function vDash(){
   // 확인할 점
   const L=[];const warn=CFG.k.filter(k=>judge(m,k)==='주의');
   if(m.st==='집계 중')L.push(['mid',`아직 집계 중입니다 (마지막 요청 ${hm(m.last)}). 하루가 끝난 뒤 그날 원본을 다시 올리면 확정됩니다.`]);
-  if(m.st==='건수 적음')L.push(['mid',`실질요청이 ${m.rreq}건으로 적어 점수는 참고만 하세요.`]);
+  if(m.st==='건수 적음')L.push(['mid',`전체수요가 ${m.rreq}건으로 적어 점수는 참고만 하세요.`]);
   for(const k of warn)L.push(['bad',`${k.n.replace('(분)','')} ${fmt(k.f,m.val[k.id])}${k.f==='m'?'분':''} — 주의 기준 ${fmt(k.f,k.w)}${k.f==='m'?'분':''}${k.low?'보다 높습니다':'보다 낮습니다'}.`]);
   if(!warn.length)L.push(['good','기준을 벗어난 지표가 없습니다.']);
   if(pk.fail>0)L.push(['mid',`배차 실패가 가장 많은 시간은 ${pk.h}시입니다 (요청 ${pk.req}건 중 실패 ${pk.fail}건).`]);
@@ -2594,9 +2595,9 @@ function vDash(){
   return dateBar()+dayHead(d,m)+`<h1>${md(d)}(${wd(d)}) 운행 요약</h1>
   <p class="sec" style="margin-top:16px">핵심 숫자 · 아래 작은 글씨는 최근 6일 중 정상일 평균과 비교</p>
   <div class="kpis">
-   ${tile('배차요청',num(m.req),b&&m.st==='정상'?vsAvg(m.req,b.avg('req'),null,'n'):'실질요청 '+num(m.rreq)+'건')}
+   ${tile('배차요청',num(m.req),b&&m.st==='정상'?vsAvg(m.req,b.avg('req'),null,'n'):'전체수요 '+num(m.rreq)+'건')}
    ${tile('운행완료',num(m.done),`성공률 ${pct(m.req?m.done/m.req:null)}`)}
-   ${tile('실질실패율',pct(m.rfr),b?vsAvg(m.rfr,b.rfr,1,'p'):`실질실패 ${m.rfail}건`,'ac')}
+   ${tile('배차실패율',pct(m.rfr),b?vsAvg(m.rfr,b.rfr,1,'p'):`배차불가 ${m.rfail}건`,'ac')}
    ${tile('오늘 평가',`${g} ${m.score!=null?m.score+'점':''}`,`<a class="more" style="margin:0" href="#eval">평가·보고 보기 →</a>`)}</div>
   <div class="kpis k2">
    ${tile('탑승인원',num(m.pax)+'명',`회당 ${m.done?(m.pax/m.done).toFixed(2):'-'}명`)}
@@ -2608,7 +2609,7 @@ function vDash(){
   <div class="cols"><div><h2>차량별 운행</h2><table><thead><tr><th>차량</th><th class="n">완료</th><th class="n">탑승</th><th class="n">비중</th></tr></thead><tbody>
    ${vk.map(k=>`<tr><td>${esc(k)}</td><td class="n">${V[k].done}</td><td class="n">${V[k].pax}</td><td class="n">${pct(vt?V[k].done/vt:null,0)}</td></tr>`).join('')}</tbody></table><a class="more" href="#ops">차량·시간대 자세히 →</a></div>
    <div><h2>많이 출발한 곳 TOP 3</h2><table><thead><tr><th>순위</th><th>승차지</th><th class="n">건수</th><th class="n">비율</th></tr></thead><tbody>
-   ${T.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.k)}</td><td class="n">${x.n}</td><td class="n">${pct(m.rreq?x.n/m.rreq:null)}</td></tr>`).join('')}</tbody></table><a class="more" href="#place">장소 자세히 →</a></div></div>
+   ${T.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.k)}</td><td class="n">${x.n}</td><td class="n">${pct(m.uq?x.n/m.uq:null)}</td></tr>`).join('')}</tbody></table><a class="more" href="#place">장소 자세히 →</a></div></div>
   ${VIEW?(MEMO[d]?.text?`<h2>메모</h2><div class="report" style="white-space:pre-line">${esc(MEMO[d].text)}</div>`:''):`<h2>메모</h2><textarea id="memo" rows="3" placeholder="분실물, 특이사항 등">${esc(MEMO[d]?.text||'')}</textarea>
   <div class="bar" style="margin-top:8px"><button class="pri" id="msave">메모 저장</button><span class="note" id="mstat"></span></div>`}`;
 }
@@ -2625,16 +2626,16 @@ function vOps(){
    <tr class="tot"><td>합계</td><td class="n">${vt.done}</td><td class="n">${vt.pax}</td><td class="n">${vt.ns}</td><td class="n">${vt.cc}</td><td></td><td></td><td class="n">${vt.s}/${vt.mi}</td></tr></tbody></table></div>
   <h2>시간대별 (요청 시각 기준)</h2><div class="scroll"><table><thead><tr><th>시</th><th class="n">요청</th><th class="n">완료</th><th class="n">실패</th><th class="n">실패율</th><th class="n">취소</th><th class="n">노쇼</th><th>실패한 요청의 분</th></tr></thead><tbody>
    ${H.filter(o=>o.req).map(o=>`<tr><td>${o.h}시</td><td class="n">${o.req}</td><td class="n">${o.done}</td><td class="n">${o.fail}</td><td class="n">${pct(o.fail/o.req)}</td><td class="n">${o.cc}</td><td class="n">${o.ns}</td><td class="note">${esc(o.mins.join(', '))}</td></tr>`).join('')||'<tr><td colspan="8" class="note">자료 없음</td></tr>'}</tbody></table></div>
-  <h2>기타</h2><table><tbody><tr><td>평균 대기</td><td class="n">${m.wait??'-'}분</td></tr><tr><td>10분 넘게 대기</td><td class="n">${m.w10}건 · ${pct(m.wn?m.w10/m.wn:null)}</td></tr><tr><td>배차불가 (주간회의 기준)</td><td class="n">${m.bul}건 · 실패율 ${pct((m.done+m.bul)?m.bul/(m.done+m.bul):null)}</td></tr><tr><td>실질요청 / 실질실패</td><td class="n">${m.rreq} / ${m.rfail}</td></tr></tbody></table>`}
+  <h2>기타</h2><table><tbody><tr><td>평균 대기</td><td class="n">${m.wait??'-'}분</td></tr><tr><td>10분 넘게 대기</td><td class="n">${m.w10}건 · ${pct(m.wn?m.w10/m.wn:null)}</td></tr><tr><td>배차불가 (중복 제외)</td><td class="n">${m.bul}건 · 실패 기록 ${m.fail}건 중</td></tr><tr><td>실질요청 (장소 순위용)</td><td class="n">${m.uq}건</td></tr></tbody></table>`}
 function vPlace(){
   if(!cur)return noData();const d=cur,m=metrics(d);
-  const ptab=(t,a,c)=>`<div><h2>${a}</h2><table class="stack"><thead><tr><th>순위</th><th>${c}</th><th class="n">건수</th><th class="n">비율</th><th class="n">탑승(명)</th></tr></thead><tbody>${t.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.k)}</td><td class="n">${x.n}</td><td class="n">${pct(m.rreq?x.n/m.rreq:null)}</td><td class="n">${x.p}</td></tr>`).join('')||'<tr><td colspan="5" class="note">자료 없음</td></tr>'}</tbody></table></div>`;
+  const ptab=(t,a,c)=>`<div><h2>${a}</h2><table class="stack"><thead><tr><th>순위</th><th>${c}</th><th class="n">건수</th><th class="n">비율</th><th class="n">탑승(명)</th></tr></thead><tbody>${t.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.k)}</td><td class="n">${x.n}</td><td class="n">${pct(m.uq?x.n/m.uq:null)}</td><td class="n">${x.p}</td></tr>`).join('')||'<tr><td colspan="5" class="note">자료 없음</td></tr>'}</tbody></table></div>`;
   return dateBar()+dayHead(d,m)+`<h1>${md(d)}(${wd(d)}) 장소</h1><p class="note">실질요청(같은 사람 5분 안 재요청 제외) 기준 순위입니다.</p>
   <div class="cols">${ptab(placeTop(m,r=>disp(r[3])),'출발 많은 곳 TOP 5','승차지')}${ptab(placeTop(m,r=>disp(r[4])),'도착 많은 곳 TOP 5','하차지')}</div>
   ${ptab(placeTop(m,pairOf),'왕복 구간 TOP 5 (양방향 합산)','구간')}`}
 function reportText(m,d,b){
   const warn=CFG.k.filter(k=>judge(m,k)==='주의').map(k=>k.n);
-  return `${md(d)}(${wd(d)}) 부르미 운행${m.st==='집계 중'?` [집계 중 ${hm(m.last)} 기준]`:''} — 배차요청 ${num(m.req)}건, 운행완료 ${num(m.done)}건(성공률 ${pct(m.req?m.done/m.req:null)}), 실질실패율 ${pct(m.rfr)}(실질요청 ${m.rreq}건 중 ${m.rfail}건), 노쇼 ${m.ns}건, 배차 후 취소 ${m.cc}건, 서비스 만족률 ${m.satr==null?'-':pct(m.satr,0)+`(평가 ${m.ev}건)`}, 평균 대기 ${m.wait==null?'-':m.wait.toFixed(1)+'분'}. 종합 ${m.grade}${m.score!=null?` (${m.score}점)`:''}.${warn.length?' 주의 지표: '+warn.join(', ')+'.':''}`}
+  return `${md(d)}(${wd(d)}) 부르미 운행${m.st==='집계 중'?` [집계 중 ${hm(m.last)} 기준]`:''} — 배차요청 ${num(m.req)}건, 운행완료 ${num(m.done)}건(성공률 ${pct(m.req?m.done/m.req:null)}), 배차실패율 ${pct(m.rfr)}(전체수요 ${m.rreq}건 중 배차불가 ${m.rfail}건), 노쇼 ${m.ns}건, 배차 후 취소 ${m.cc}건, 서비스 만족률 ${m.satr==null?'-':pct(m.satr,0)+`(평가 ${m.ev}건)`}, 평균 대기 ${m.wait==null?'-':m.wait.toFixed(1)+'분'}. 종합 ${m.grade}${m.score!=null?` (${m.score}점)`:''}.${warn.length?' 주의 지표: '+warn.join(', ')+'.':''}`}
 function vEval(){
   if(!cur)return noData();const d=cur,m=metrics(d),w7=window7(d),six=w7.slice(0,6),b=base(six);
   const prev=six.filter(x=>metrics(x).st==='정상').pop(),pm=prev?metrics(prev):null;
@@ -2642,8 +2643,8 @@ function vEval(){
   let msg='';
   if(!m.req)msg=m.st==='데이터 없음'?'⚠ 평일인데 이 날 자료가 없습니다. 원본을 올렸는지 확인하세요.':'운행 기록이 없는 날입니다.';
   else{ if(m.st==='집계 중')msg+=`아직 하루가 끝나지 않았습니다 (마지막 요청 ${hm(m.last)}). 마감 후 원본을 다시 올리면 확정됩니다. `;
-    if(m.st==='건수 적음')msg+=`실질요청이 ${m.rreq}건뿐이라 비율이 크게 흔들립니다 — 참고만 하세요. `;
-    msg+=`실질실패율 ${pct(m.rfr)}${b?` (최근 평균 ${pct(b.rfr)})`:''} · `+(warn.length?'주의 지표: '+warn.join(', '):'기준을 벗어난 지표가 없습니다.')}
+    if(m.st==='건수 적음')msg+=`전체수요가 ${m.rreq}건뿐이라 비율이 크게 흔들립니다 — 참고만 하세요. `;
+    msg+=`배차실패율 ${pct(m.rfr)}${b?` (최근 평균 ${pct(b.rfr)})`:''} · `+(warn.length?'주의 지표: '+warn.join(', '):'기준을 벗어난 지표가 없습니다.')}
   const diff=(k,v,bv)=>v==null||bv==null?'':k.f==='m'?`${v-bv>=0?'+':''}${(v-bv).toFixed(1)}분`:`${v-bv>=0?'+':''}${((v-bv)*100).toFixed(1)}%p`;
   return dateBar()+`
   <div class="big"><div class="grade ${gcls(m)}">${m.g&&m.st!=='집계 중'?m.g:m.st==='집계 중'?'<span style="font-size:22px">집계 중</span>':'-'}</div>
@@ -2653,14 +2654,14 @@ function vEval(){
    <tr class="tot"><td>점수</td><td colspan="6"></td><td class="n">${m.earn} / ${m.av}</td><td class="n">${m.score??'-'}점</td></tr></tbody></table></div>
   <p class="note">판정: 좋음 = 배점 전부, 보통 = 절반, 주의 = 0점. 표본 부족·“-” 지표는 점수에서 뺍니다. 최근 평균 = 아래 7일 중 기준일을 뺀 ‘정상’ 날의 합계 비율.</p>
   <h2>보고용 문장</h2><div class="report" id="rep">${esc(reportText(m,d,b))}</div><div class="bar" style="margin-top:8px"><button id="copy">복사하기</button><span class="note" id="cstat"></span></div>
-  <h2>최근 7일</h2><div id="ch-7"></div><div class="legend"><span><i style="background:var(--tl)"></i>실질요청</span><span><i style="background:var(--bad)"></i>실질실패율 (오른쪽 눈금)</span></div>
-  <div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">실질요청</th><th class="n">실질실패</th><th class="n">실질실패율</th><th class="n">노쇼율</th><th class="n">취소율</th><th class="n">만족률</th><th class="n">평균대기</th><th>마지막 요청</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>
+  <h2>최근 7일</h2><div id="ch-7"></div><div class="legend"><span><i style="background:var(--tl)"></i>전체수요</span><span><i style="background:var(--bad)"></i>배차실패율 (오른쪽 눈금)</span></div>
+  <div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">전체수요</th><th class="n">배차불가</th><th class="n">배차실패율</th><th class="n">노쇼율</th><th class="n">취소율</th><th class="n">만족률</th><th class="n">평균대기</th><th>마지막 요청</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>
    ${w7.map(x=>{const q=metrics(x);return `<tr class="${x===d?'me':''}"><td>${md(x)} (${wd(x)})</td><td><span class="${stc(q.st)}">${q.st}</span></td><td class="n">${num(q.req)}</td><td class="n">${num(q.done)}</td><td class="n">${num(q.rreq)}</td><td class="n">${q.rfail}</td><td class="n">${pct(q.rfr)}</td><td class="n">${pct(q.ns_r)}</td><td class="n">${pct(q.cc_r)}</td><td class="n">${pct(q.satr,0)}</td><td class="n">${q.wait??'-'}</td><td>${hm(q.last)}</td><td class="n">${q.score??''}</td><td><span class="chip ${gcls(q)}">${esc(q.grade)}</span></td></tr>`}).join('')}
    ${b?`<tr class="tot"><td>최근 평균 (정상 ${b.n}일)</td><td></td><td class="n">${num(b.avg('req'))}</td><td class="n">${num(b.avg('done'))}</td><td class="n">${num(b.avg('rreq'))}</td><td class="n">${b.avg('rfail')}</td><td class="n">${pct(b.rfr)}</td><td class="n">${pct(b.ns)}</td><td class="n">${pct(b.cc)}</td><td class="n">${pct(b.sat,0)}</td><td class="n">${b.wait??'-'}</td><td></td><td></td><td></td></tr>`:''}</tbody></table></div>
 `;
 }
 function afterEval(){if(!cur)return;const w7=window7(cur);
-  bars($('#ch-7'),w7.map(x=>md(x)),[{n:'실질요청',c:'var(--tl)',v:w7.map(x=>metrics(x).rreq)}],{h:240,line:{c:'var(--bad)',v:w7.map(x=>metrics(x).rfr)}});
+  bars($('#ch-7'),w7.map(x=>md(x)),[{n:'전체수요',c:'var(--tl)',v:w7.map(x=>metrics(x).rreq)}],{h:240,line:{c:'var(--bad)',v:w7.map(x=>metrics(x).rfr)}});
   $('#copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#rep').textContent);$('#cstat').textContent='복사했습니다.'}catch{$('#cstat').textContent='복사가 막혀 있습니다. 문장을 길게 눌러 직접 복사하세요.'}})}
 
 function vHist(){
@@ -2668,14 +2669,14 @@ function vHist(){
   const mon=add(d,-((ds(d).getDay()+6)%7));const wk=(a,b)=>{const xs=[];for(let x=a;x<=b;x=add(x,1))xs.push(x);const ms=xs.map(metrics),s=f=>ms.reduce((t,m)=>t+m[f],0);
     return{req:s('req'),done:s('done'),rreq:s('rreq'),rfail:s('rfail'),rfr:s('rreq')?s('rfail')/s('rreq'):null,ns:s('req')?s('ns')/s('req'):null,cc:s('req')?s('cc')/s('req'):null,sat:s('ev')?s('sat')/s('ev'):null,wait:s('wn')?r1(s('ws')/s('wn')):null}};
   const A=wk(mon,d),B=wk(add(mon,-7),add(d,-7));
-  const it=[['배차요청','req','n'],['운행완료','done','n'],['실질요청','rreq','n'],['실질실패','rfail','n'],['실질실패율','rfr','p'],['노쇼율','ns','p'],['배차 후 취소율','cc','p'],['서비스 만족률','sat','p'],['평균 대기(분)','wait','m']];
+  const it=[['배차요청','req','n'],['운행완료','done','n'],['전체수요','rreq','n'],['배차불가','rfail','n'],['배차실패율','rfr','p'],['노쇼율','ns','p'],['배차 후 취소율','cc','p'],['서비스 만족률','sat','p'],['평균 대기(분)','wait','m']];
   const dv=(t,a,b)=>a==null||b==null?'':t==='p'?`${a-b>=0?'+':''}${((a-b)*100).toFixed(1)}%p`:t==='m'?`${a-b>=0?'+':''}${(a-b).toFixed(1)}`:`${a-b>=0?'+':''}${num(a-b)}`;
   const fv=(t,v)=>t==='p'?pct(v):t==='m'?(v??'-'):num(v);
   const ok=L.map(metrics).filter(m=>m.st==='정상');
   const cnt=g=>ok.filter(m=>m.g===g).length;
   return dateBar()+`<h1 style="margin-bottom:6px">최근 28일, 정상일 ${ok.length}일 중 A ${cnt('A')}일 · B ${cnt('B')}일 · C ${cnt('C')}일 · D ${cnt('D')}일</h1>
   <p class="note">${md(L[0])} ~ ${md(d)} · 점선은 등급 기준선(A ${CFG.gr.A} · B ${CFG.gr.B} · C ${CFG.gr.C})</p><div id="ch-s"></div>
-  <h2>날짜별 성적표</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">실질요청</th><th class="n">실질실패율</th><th class="n">노쇼율</th><th class="n">취소율</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>
+  <h2>날짜별 성적표</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">전체수요</th><th class="n">배차실패율</th><th class="n">노쇼율</th><th class="n">취소율</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>
   ${L.slice().reverse().map(x=>{const q=metrics(x);return `<tr class="${x===d?'me':''}"><td>${md(x)} (${wd(x)})</td><td><span class="${stc(q.st)}">${q.st}</span></td><td class="n">${num(q.req)}</td><td class="n">${num(q.done)}</td><td class="n">${num(q.rreq)}</td><td class="n">${pct(q.rfr)}</td><td class="n">${pct(q.ns_r)}</td><td class="n">${pct(q.cc_r)}</td><td class="n">${pct(q.satr,0)}</td><td class="n">${q.wait??'-'}</td><td class="n">${q.score??''}</td><td><span class="chip ${gcls(q)}">${esc(q.grade)}</span></td></tr>`}).join('')}</tbody></table></div>`}
 function afterHist(){if(!cur)return;const L=[];for(let i=-27;i<=0;i++)L.push(add(cur,i));lineChart($('#ch-s'),L.map(md),L.map(x=>{const q=metrics(x);return q.st==='정상'?q.score:null}))}
 
@@ -2838,8 +2839,8 @@ function vSet(){return `<h1>기준값</h1><p>판정 기준과 배점을 바꾸�
   ${CFG.k.map((k,i)=>`<tr><td>${k.n}</td><td>${k.low?'낮을수록 좋음':'높을수록 좋음'}</td><td><input id="g${i}" type="number" step="any" value="${k.f==='m'?k.g:+(k.g*100).toFixed(2)}"> ${k.f==='m'?'분':'%'}</td><td><input id="w${i}" type="number" step="any" value="${k.f==='m'?k.w:+(k.w*100).toFixed(2)}"> ${k.f==='m'?'분':'%'}</td><td><input id="p${i}" type="number" value="${k.pt}"></td></tr>`).join('')}</tbody></table></div>
   <h2>그 밖의 기준</h2><table class="set"><tbody>
   <tr><td>중복 요청 기준 (같은 번호가 이 시간 안에 다시 요청하면 앞 요청은 실질요청에서 뺌)</td><td><input id="dup" type="number" value="${CFG.dup}"> 분</td></tr>
-  <tr><td>배차불가 중복 기준 (주간회의: 실패 뒤 이 시간 안에 다시 불러 운행 완료됐거나 연달아 실패한 건은 뺌, 0이면 모두 셈)</td><td><input id="bdup" type="number" value="${CFG.bdup??5}"> 분</td></tr>
-  <tr><td>평가 최소 실질요청 (이보다 적으면 ‘건수 적음’)</td><td><input id="minreq" type="number" value="${CFG.minreq}"> 건</td></tr>
+  <tr><td>배차불가 중복 기준 (주간평가와 같음: 실패 뒤 이 시간 안에 다시 요청해 배차됐거나 연달아 실패한 건은 뺌, 0이면 모두 셈)</td><td><input id="bdup" type="number" value="${CFG.bdup??5}"> 분</td></tr>
+  <tr><td>평가 최소 전체수요 (이보다 적으면 ‘건수 적음’)</td><td><input id="minreq" type="number" value="${CFG.minreq}"> 건</td></tr>
   <tr><td>하루 마감 시각 (가장 최근 날의 마지막 요청이 이보다 이르면 ‘집계 중’)</td><td><input id="cutoff" type="time" value="${CFG.cutoff}"></td></tr>
   <tr><td>만족률 최소 평가건수 (미만이면 만족률은 점수에서 뺌)</td><td><input id="minsat" type="number" value="${CFG.minsat}"> 건</td></tr>
   <tr><td>등급 A / B / C 최소 점수</td><td><input id="gA" type="number" value="${CFG.gr.A}"> <input id="gB" type="number" value="${CFG.gr.B}"> <input id="gC" type="number" value="${CFG.gr.C}"></td></tr></tbody></table>
@@ -2965,7 +2966,7 @@ function vMeet(){
    ${ind.map(([n,k,f,hi])=>{const j=hi==null?'참고':jd(w[k],F[k],hi);return `<tr><td>${n}</td><td class="n"><b>${f(w[k])}</b></td><td class="n">${pw.src?f(pw[k]):'-'}</td><td class="n">${pw.src?dlt(k,w[k],pw[k]):''}</td><td class="n">${f(F[k])}</td><td><span class="chip ${jcls(j)}">${j}</span></td></tr>`}).join('')}
    <tr><td>호차별 최다 / 최소(건)</td><td class="n"><b>${w.vmax??'-'} / ${w.vmin??'-'}</b></td><td class="n">${w.vr?w.vr.toFixed(2)+'배':''}</td><td></td><td class="n">1.5배 이하</td><td><span class="chip ${jcls(w.vr==null?'-':w.vr<=1.5?'좋음':'주의')}">${w.vr==null?'-':w.vr<=1.5?'좋음':'주의'}</span></td></tr>
    <tr><td>왕복 1위 노선 비중</td><td class="n"><b>${rt[0]?pct(rt[0].n/dt.doneN):'-'}</b></td><td>${rt[0]?esc(rt[0].label):''}</td><td></td><td></td><td><span class="chip">참고</span></td></tr></tbody></table></div>
-  <p class="note">판정: 탑승성공·평일 일평균은 직전 8주 평균 이상이면 좋음, 실패·대기 지표는 8주 평균 이하면 좋음, 호차 편차는 최다÷최소 1.5배 이하면 좋음. 배차불가 = 배차 실패 중 ${CFG.bdup??5}분 안에 다시 불러 운행 완료된 건·연속 실패를 뺀 건수. 대기 = 요청부터 승차까지(3시간 넘는 건 제외).</p>
+  <p class="note">판정: 탑승성공·평일 일평균은 직전 8주 평균 이상이면 좋음, 실패·대기 지표는 8주 평균 이하면 좋음, 호차 편차는 최다÷최소 1.5배 이하면 좋음. 배차불가 = 배차 실패 중 ${CFG.bdup??5}분 안에 다시 요청해 배차된 건(취소·미탑승 포함)·연속 실패를 뺀 건수. 대기 = 요청부터 승차까지(3시간 넘는 건 제외).</p>
   <h3>회의용 문장</h3><div class="report" id="mrep" style="white-space:pre-line">${esc(S.meetTxt)}</div><div class="bar" style="margin-top:8px"><button id="mcopy">복사하기</button><span class="note" id="mcstat"></span></div>
   ${dt?`<div class="cols"><div><h3>시간대별 배차불가</h3><div id="ch-hb"></div></div><div><h3>승차지별 배차불가 · 평균 대기</h3><div class="scroll"><table><thead><tr><th>승차지</th><th class="n">배차불가</th><th class="n">평균 대기(분)</th><th class="n">탑승 건수</th></tr></thead><tbody>${[...new Set([...dt.sb.map(x=>x[0]),...dt.sw.map(x=>x[0])])].map(k=>{const b=dt.sb.find(x=>x[0]===k),q=dt.sw.find(x=>x[0]===k);return `<tr><td>${esc(k)}</td><td class="n">${b?b[1]:0}</td><td class="n">${q?f1(q[1]):'-'}</td><td class="n">${q?q[2]:''}</td></tr>`}).join('')}</tbody></table></div><p class="note">평균 대기는 탑승 20건 이상인 승차지만.</p></div></div>`:'<p class="note">시간대·승차지·노선 분석은 원본이 있는 주만 나옵니다.</p>'}
   <h2>① 운영현황</h2><div class="cols"><div><div class="scroll"><table><thead><tr><th>구분</th><th class="n">${esc(pw.n)} (지난주)</th><th class="n">${esc(w.n)}</th></tr></thead><tbody>
@@ -3042,23 +3043,23 @@ function periods(kind){const all=days();if(!all.length)return[];const last=all[a
   out.forEach((p,i)=>p.prev=out[i-1]||null);return out}
 const pp=(a,b)=>a==null||b==null?'':`${a-b>=0?'+':''}${((a-b)*100).toFixed(1)}%p`;
 function perReport(p,kind){const nm=kind==='week'?'주':'달';const pv=p.prev;
-  return `${p.label} 부르미 운행${p.partial?` [진행 중, ${md(p.upto)}까지]`:''} — 운행 ${p.op}일(정상 ${p.okd}일), 배차요청 ${num(p.req)}건(정상일 하루 평균 ${p.okreq==null?'-':num(p.okreq)+'건'}), 운행완료 ${num(p.done)}건(성공률 ${pct(p.req?p.done/p.req:null)}), 실질실패율 ${pct(p.rfr)}${pv&&pv.rfr!=null?`(지난 ${nm} ${pct(pv.rfr)}, ${pp(p.rfr,pv.rfr)})`:''}, 노쇼율 ${pct(p.nsr)}, 배차 후 취소율 ${pct(p.ccr)}, 서비스 만족률 ${p.satr==null?'-':pct(p.satr,0)+`(평가 ${p.ev}건)`}, 평균 대기 ${p.wait==null?'-':p.wait.toFixed(1)+'분'}. 정상일 평균 ${p.avg==null?'-':p.avg+'점('+p.g+')'}, 등급 A ${p.cnt.A}일 · B ${p.cnt.B}일 · C ${p.cnt.C}일 · D ${p.cnt.D}일.`}
+  return `${p.label} 부르미 운행${p.partial?` [진행 중, ${md(p.upto)}까지]`:''} — 운행 ${p.op}일(정상 ${p.okd}일), 배차요청 ${num(p.req)}건(정상일 하루 평균 ${p.okreq==null?'-':num(p.okreq)+'건'}), 운행완료 ${num(p.done)}건(성공률 ${pct(p.req?p.done/p.req:null)}), 배차실패율 ${pct(p.rfr)}${pv&&pv.rfr!=null?`(지난 ${nm} ${pct(pv.rfr)}, ${pp(p.rfr,pv.rfr)})`:''}, 노쇼율 ${pct(p.nsr)}, 배차 후 취소율 ${pct(p.ccr)}, 서비스 만족률 ${p.satr==null?'-':pct(p.satr,0)+`(평가 ${p.ev}건)`}, 평균 대기 ${p.wait==null?'-':p.wait.toFixed(1)+'분'}. 정상일 평균 ${p.avg==null?'-':p.avg+'점('+p.g+')'}, 등급 A ${p.cnt.A}일 · B ${p.cnt.B}일 · C ${p.cnt.C}일 · D ${p.cnt.D}일.`}
 function vPeriod(){
   if(!cur)return noData();const P=periods(PER),kind=PER,nm=kind==='week'?'주':'달';
   const me=P.find(p=>p.xs.includes(cur))||P[P.length-1];
   const head=`<p class="sec">일일 통계를 모아 계산합니다 · 주는 월~일 · 점수는 ‘정상’ 날의 평균</p>`;
   const dlt=(a,b,f)=>f==='p'?pp(a,b):a==null||b==null?'':(a-b>=0?'+':'')+(f==='m'?(a-b).toFixed(1):num(a-b));
-  const it=[['운행일 (정상일)',p=>`${p.op}일 (${p.okd}일)`],['배차요청',p=>num(p.req),'req'],['정상일 하루 평균 요청',p=>p.okreq==null?'-':num(p.okreq),'okreq'],['운행완료',p=>num(p.done),'done'],['실질실패율',p=>pct(p.rfr),'rfr','p'],['배차불가 (주간회의 기준)',p=>num(p.bul),'bul'],['배차실패율 (주간회의 기준)',p=>pct(p.brate),'brate','p'],['노쇼율',p=>pct(p.nsr),'nsr','p'],['배차 후 취소율',p=>pct(p.ccr),'ccr','p'],['서비스 만족률',p=>p.satr==null?'-':`${pct(p.satr,0)} (${p.ev}건)`,'satr','p'],['평균 대기(분)',p=>p.wait??'-','wait','m'],['탑승인원',p=>num(p.pax),'pax'],['정상일 평균 점수',p=>p.avg==null?'-':`${p.avg}점 · ${p.g}`,'avg']];
+  const it=[['운행일 (정상일)',p=>`${p.op}일 (${p.okd}일)`],['배차요청',p=>num(p.req),'req'],['정상일 하루 평균 요청',p=>p.okreq==null?'-':num(p.okreq),'okreq'],['운행완료',p=>num(p.done),'done'],['배차실패율',p=>pct(p.rfr),'rfr','p'],['배차불가 (주간회의 기준)',p=>num(p.bul),'bul'],['배차실패율 (주간회의 기준)',p=>pct(p.brate),'brate','p'],['노쇼율',p=>pct(p.nsr),'nsr','p'],['배차 후 취소율',p=>pct(p.ccr),'ccr','p'],['서비스 만족률',p=>p.satr==null?'-':`${pct(p.satr,0)} (${p.ev}건)`,'satr','p'],['평균 대기(분)',p=>p.wait??'-','wait','m'],['탑승인원',p=>num(p.pax),'pax'],['정상일 평균 점수',p=>p.avg==null?'-':`${p.avg}점 · ${p.g}`,'avg']];
   return dateBar()+head+`<p class="note" style="margin:0 0 6px">${esc(me.label)} ${me.partial?`<span class="chip st-집계중">진행 중 · ${md(me.upto)}까지</span>`:'<span class="chip st-정상">마감</span>'}</p>
-  <h1>${esc(me.label)}, 평균 ${me.avg==null?'-':me.avg+'점'} <span class="chip ${me.g?'g'+me.g:''}" style="font-size:.6em;vertical-align:middle">${me.g??'-'}</span> · 실질실패율 ${pct(me.rfr)}</h1>
+  <h1>${esc(me.label)}, 평균 ${me.avg==null?'-':me.avg+'점'} <span class="chip ${me.g?'g'+me.g:''}" style="font-size:.6em;vertical-align:middle">${me.g??'-'}</span> · 배차실패율 ${pct(me.rfr)}</h1>
   <h2>이번 ${nm} vs 지난 ${nm}</h2><div class="scroll"><table><thead><tr><th>지표</th><th class="n">${esc(me.label)}</th><th class="n">${me.prev?esc(me.prev.label):'지난 '+nm}</th><th class="n">차이</th></tr></thead><tbody>
   ${it.map(([n,f,k,t])=>`<tr><td>${n}</td><td class="n"><b>${f(me)}</b></td><td class="n">${me.prev?f(me.prev):'-'}</td><td class="n">${k&&me.prev?dlt(me[k],me.prev[k],t):''}</td></tr>`).join('')}</tbody></table></div>
   ${me.partial?`<p class="note">아직 끝나지 않은 ${nm}입니다. 건수 합계는 지난 ${nm}보다 작게 나오니 비율과 평균으로 비교하세요.</p>`:''}
   <h2>보고용 문장</h2><div class="report" id="prep">${esc(perReport(me,kind))}</div><div class="bar" style="margin-top:8px"><button id="pcopy">복사하기</button><span class="note" id="pstat"></span></div>
-  <h2>${kind==='week'?'주별':'월별'} 추이</h2><div id="ch-p"></div><div class="legend"><span><i style="background:var(--tl)"></i>정상일 하루 평균 요청</span><span><i style="background:var(--bad)"></i>실질실패율 (오른쪽 눈금)</span></div>
-  <h2>${kind==='week'?'주별':'월별'} 성적표</h2><div class="scroll"><table><thead><tr><th>기간</th><th>상태</th><th class="n">운행일</th><th class="n">하루 평균 요청</th><th class="n">운행완료</th><th class="n">실질실패율</th><th class="n">배차불가</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">평균점수</th><th>등급</th><th></th></tr></thead><tbody>
+  <h2>${kind==='week'?'주별':'월별'} 추이</h2><div id="ch-p"></div><div class="legend"><span><i style="background:var(--tl)"></i>정상일 하루 평균 요청</span><span><i style="background:var(--bad)"></i>배차실패율 (오른쪽 눈금)</span></div>
+  <h2>${kind==='week'?'주별':'월별'} 성적표</h2><div class="scroll"><table><thead><tr><th>기간</th><th>상태</th><th class="n">운행일</th><th class="n">하루 평균 요청</th><th class="n">운행완료</th><th class="n">배차실패율</th><th class="n">배차불가</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">평균점수</th><th>등급</th><th></th></tr></thead><tbody>
   ${P.slice().reverse().map(p=>`<tr class="${p===me?'me':''}"><td>${esc(p.label)}</td><td><span class="chip ${p.partial?'st-집계중':'st-정상'}">${p.partial?'진행 중':'마감'}</span></td><td class="n">${p.op}</td><td class="n">${p.okreq==null?'-':num(p.okreq)}</td><td class="n">${num(p.done)}</td><td class="n">${pct(p.rfr)}</td><td class="n">${num(p.bul)}</td><td class="n">${pct(p.satr,0)}</td><td class="n">${p.wait??'-'}</td><td class="n">${p.avg??'-'}</td><td><span class="chip ${p.g?'g'+p.g:''}">${p.g??'-'}</span></td><td>${p===me?'':`<button class="mini" data-go="${p.xs.filter(hasD).pop()||p.start}">보기</button>`}</td></tr>`).join('')}</tbody></table></div>
-  <h2>${esc(me.label)} 날짜별</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">실질요청</th><th class="n">실질실패율</th><th class="n">노쇼율</th><th class="n">취소율</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>
+  <h2>${esc(me.label)} 날짜별</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">전체수요</th><th class="n">배차실패율</th><th class="n">노쇼율</th><th class="n">취소율</th><th class="n">만족률</th><th class="n">평균대기</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>
   ${me.xs.map(x=>{const q=metrics(x);return `<tr class="${x===cur?'me':''}"><td>${md(x)} (${wd(x)})</td><td><span class="${stc(q.st)}">${q.st}</span></td><td class="n">${num(q.req)}</td><td class="n">${num(q.rreq)}</td><td class="n">${pct(q.rfr)}</td><td class="n">${pct(q.ns_r)}</td><td class="n">${pct(q.cc_r)}</td><td class="n">${pct(q.satr,0)}</td><td class="n">${q.wait??'-'}</td><td class="n">${q.score??''}</td><td><span class="chip ${gcls(q)}">${esc(q.grade)}</span></td></tr>`}).join('')}</tbody></table></div>`}
 function afterPeriod(){if(!cur)return;const P=periods(PER).slice(-12);
   
@@ -3379,7 +3380,7 @@ function afterSched(){
   $('#sdel')?.addEventListener('click',async()=>{if(!confirm(S.sd+' 근무표를 지울까요?'))return;try{await db.doc('sch/'+S.sd).delete();delete SCH[S.sd];S.sdraft=null;if(DRS[S.sd])await saveDrs(S.sd);render()}catch(e){$('#sst').textContent='지우지 못했습니다 ('+(e.code||e)+')'}})}
 const keepN=()=>+(CFG.keep||90);
 async function archiveOld(){if(VIEW)return '';const cut=add(dstr(new Date()),-keepN());const old=Object.keys(DAYS).filter(d=>d<cut).sort();const es=[];
-  for(const d of old){const m=metrics(d);const k={};for(const f of['req','done','fail','rreq','rfail','ns','cc','sat','mid','ws','wn','w10','bul','veh','pax','first','last'])k[f]=m[f];es.push(['sum/'+d,{d,m:k,at:Date.now()}])}
+  for(const d of old){const m=metrics(d);const k={};for(const f of['req','done','fail','uq','rreq','rfail','ns','cc','sat','mid','ws','wn','w10','bul','veh','pax','first','last'])k[f]=m[f];es.push(['sum/'+d,{d,m:k,at:Date.now()}])}
   for(const d of old)for(const p of PARTS[d]||[])es.push(['days/'+p,undefined]);
   let nd=0;const oldR=Object.keys(DRS).filter(d=>d<cut);for(const d of oldR){if(db.fetchPre){for(const [k] of await db.fetchPre('drv/'+d+'_'))es.push([k,undefined]),nd++}else for(const c in DRV[d]||{})es.push([`drv/${d}_${c}`,undefined]),nd++}
   if(!es.length)return '';if(db.put)await db.put(es);else for(const [k,v] of es)v===undefined?await db.doc(k).delete():await db.doc(k).set(v);
@@ -3653,15 +3654,15 @@ function vHome(){const all=ALLD();if(!all.length)return noData();let d=S.hd&&all
   const card=(h,body,link)=>`<div class="card"><h3>${h}${link?` <a href="#${link}" class="more2">자세히</a>`:''}</h3>${body}</div>`;
   const ok=(b,y,n)=>`<span class="dstat ${b?'y':'n'}">${b?'✓':'✕'} ${b?y:n}</span>`;
   const kp=(n,v,s='',cls='')=>`<div class="kpi ${cls}"><span>${n}</span><b>${v}</b>${s?`<span>${s}</span>`:''}</div>`;
-  const ps0=(p,nm)=>p&&p.op?`<div class="pline"><b>${nm}</b><span>${p.label}${p.partial?' · 진행 중':''}</span></div><div class="mini3"><div><span>하루 평균 요청</span><b>${p.okreq==null?num(Math.round(p.req/p.op)):num(p.okreq)}</b></div><div><span>실질실패율</span><b>${pct(p.rfr)}</b></div><div><span>평균 점수</span><b>${p.avg??'-'}${p.g?` <span class="chip g${p.g}">${p.g}</span>`:''}</b></div></div>`:`<div class="pline"><b>${nm}</b><span class="note">배차 기록 없음</span></div>`;
+  const ps0=(p,nm)=>p&&p.op?`<div class="pline"><b>${nm}</b><span>${p.label}${p.partial?' · 진행 중':''}</span></div><div class="mini3"><div><span>하루 평균 요청</span><b>${p.okreq==null?num(Math.round(p.req/p.op)):num(p.okreq)}</b></div><div><span>배차실패율</span><b>${pct(p.rfr)}</b></div><div><span>평균 점수</span><b>${p.avg??'-'}${p.g?` <span class="chip g${p.g}">${p.g}</span>`:''}</b></div></div>`:`<div class="pline"><b>${nm}</b><span class="note">배차 기록 없음</span></div>`;
   const i=all.indexOf(d);
-  const wk=pw?`<div class="kpis k4">${kp('하루 평균 요청',num(pw.okreq??Math.round(pw.req/pw.op))+'건',pw.prev?.op?'지난주 '+num(pw.prev.okreq??Math.round(pw.prev.req/pw.prev.op)):'')+kp('실질실패율',pct(pw.rfr),pw.prev?.rfr!=null?'지난주 '+pct(pw.prev.rfr):'')+kp('서비스 만족률',pw.satr==null?'-':pct(pw.satr,0),pw.prev?.satr!=null?'지난주 '+pct(pw.prev.satr,0):'')+kp('평균 점수',pw.avg!=null?`${pw.avg}점 ${pw.g?`<span class="chip g${pw.g}">${pw.g}</span>`:''}`:'-',`A ${pw.cnt.A} · B ${pw.cnt.B} · C ${pw.cnt.C} · D ${pw.cnt.D}일`)}</div>`:'<p class="note">주간 자료가 없습니다.</p>';
+  const wk=pw?`<div class="kpis k4">${kp('하루 평균 요청',num(pw.okreq??Math.round(pw.req/pw.op))+'건',pw.prev?.op?'지난주 '+num(pw.prev.okreq??Math.round(pw.prev.req/pw.prev.op)):'')+kp('배차실패율',pct(pw.rfr),pw.prev?.rfr!=null?'지난주 '+pct(pw.prev.rfr):'')+kp('서비스 만족률',pw.satr==null?'-':pct(pw.satr,0),pw.prev?.satr!=null?'지난주 '+pct(pw.prev.satr,0):'')+kp('평균 점수',pw.avg!=null?`${pw.avg}점 ${pw.g?`<span class="chip g${pw.g}">${pw.g}</span>`:''}`:'-',`A ${pw.cnt.A} · B ${pw.cnt.B} · C ${pw.cnt.C} · D ${pw.cnt.D}일`)}</div>`:'<p class="note">주간 자료가 없습니다.</p>';
   return `<div class="homehead"><h1>부르미 전체 현황</h1><span class="note">${md(dstr(now))}(${wd(dstr(now))}) ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')} 기준 · 1분마다 새로 고침</span></div>
   ${nowPanel()}
   <div class="homecols" style="margin-top:14px"><section><h2>최근 일일 <span class="note" style="font-weight:400">${LD?`${md(LD)}(${wd(LD)}) 운행기록`:''}</span> <a href="#dash" class="more2">일일</a></h2>
-  <div class="kpis k3">${m&&m.req?kp('배차요청',num(m.req)+'건')+kp('운행완료',num(m.done)+'건','성공률 '+pct(m.done/m.req))+kp('실질실패율',pct(m.rfr),`${m.rfail} / ${m.rreq}건`,judge(m,CFG.k.find(k=>k.id==='rfr')||{id:'rfr'})==='주의'?'bad':'')+kp('서비스 만족률',m.satr==null?'-':pct(m.satr,0),m.ev?`평가 ${m.ev}건`:'')+kp('평균 대기',m.wait==null?'-':m.wait.toFixed(1)+'분')+kp('하루 평가',m.st==='집계 중'?'집계 중':`${m.g||'-'}${m.score!=null?' · '+m.score+'점':''}`,'','ac'):kp('배차 운행','-','운행기록이 없습니다')}</div></section>
+  <div class="kpis k3">${m&&m.req?kp('배차요청',num(m.req)+'건')+kp('운행완료',num(m.done)+'건','성공률 '+pct(m.done/m.req))+kp('배차실패율',pct(m.rfr),`${m.rfail} / ${m.rreq}건`,judge(m,CFG.k.find(k=>k.id==='rfr')||{id:'rfr'})==='주의'?'bad':'')+kp('서비스 만족률',m.satr==null?'-':pct(m.satr,0),m.ev?`평가 ${m.ev}건`:'')+kp('평균 대기',m.wait==null?'-':m.wait.toFixed(1)+'분')+kp('하루 평가',m.st==='집계 중'?'집계 중':`${m.g||'-'}${m.score!=null?' · '+m.score+'점':''}`,'','ac'):kp('배차 운행','-','운행기록이 없습니다')}</div></section>
   <section><h2>최근 주간 <span class="note" style="font-weight:400">${pw?esc(pw.label)+(pw.partial?' · 진행 중':''):''}</span> <a href="#week" class="more2">주간</a></h2>${wk}
-  ${pm?`<p class="note" style="margin:8px 0 0"><b>${esc(pm.label)}${pm.partial?' (진행 중)':''}</b> · 운행 ${pm.op}일 · 하루 평균 요청 ${num(pm.okreq??Math.round(pm.req/pm.op))}건 · 실질실패율 ${pct(pm.rfr)} · 평균 ${pm.avg??'-'}점 ${pm.g?`<span class="chip g${pm.g}">${pm.g}</span>`:''}</p>`:''}</section></div>
+  ${pm?`<p class="note" style="margin:8px 0 0"><b>${esc(pm.label)}${pm.partial?' (진행 중)':''}</b> · 운행 ${pm.op}일 · 하루 평균 요청 ${num(pm.okreq??Math.round(pm.req/pm.op))}건 · 배차실패율 ${pct(pm.rfr)} · 평균 ${pm.avg??'-'}점 ${pm.g?`<span class="chip g${pm.g}">${pm.g}</span>`:''}</p>`:''}</section></div>
   <div class="homeg4 g3">
    ${card('할 일',`<div class="mini3"><div><span>진행</span><b>${doing.length}</b></div><div><span>기한 지남</span><b class="${od.length?'bad':''}">${od.length}</b></div><div><span>3일 안 마감</span><b>${soon.length}</b></div></div>${[...od,...soon].slice(0,4).map(x=>`<div class="hline"><span class="chip">${esc(x.k)}</span> ${esc(x.t)} <span class="note">${x.e?md(x.e):''}${x.who?' · '+esc(x.who):''}</span>${overdue(x)?' <b class="bad">지남</b>':''}</div>`).join('')}`,'todo')}
    ${card(`연차 · 휴무 (${md(d)})`,lv.length?lv.map(n=>`<div class="hline"><b>${esc(n)}</b></div>`).join(''):`<p class="note">${SCH[d]?'없음':'이 날 근무표가 없습니다.'}</p>`,'sched')}
@@ -3796,7 +3797,7 @@ function vReport(){const kind=S.rk||'day',R=repRange(kind,S.rkey);if(!R)return n
   const tile=(n,v,sub='')=>`<div class="tile"><div class="note">${n}</div><b style="font-size:22px">${v}</b>${sub?`<div class="note">${sub}</div>`:''}</div>`;
   let sent='';if(kind==='day'&&hasD(R.key)){const m=metrics(R.key);sent=reportText(m,R.key,base(window7(R.key).slice(0,6)))}
   else if(kind==='week'||kind==='month'){const p=periods(kind).find(p=>p.k===R.key);if(p)sent=perReport(p,kind)}
-  else if(kind==='all')sent=`${R.label} 부르미 운행 누적 — 운행 ${o.op}일(정상 ${o.okd}일), 배차요청 ${num(o.req)}건, 운행완료 ${num(o.done)}건(성공률 ${pct(o.req?o.done/o.req:null)}), 실질실패율 ${pct(o.rfr)}, 노쇼 ${num(o.ns)}건, 배차 후 취소 ${num(o.cc)}건, 서비스 만족률 ${o.satr==null?'-':pct(o.satr,0)}, 평균 대기 ${o.wait==null?'-':o.wait.toFixed(1)+'분'}. 정상일 평균 ${o.avg??'-'}점(${o.g||'-'}), 등급 A ${o.cnt.A}일 · B ${o.cnt.B}일 · C ${o.cnt.C}일 · D ${o.cnt.D}일.`;
+  else if(kind==='all')sent=`${R.label} 부르미 운행 누적 — 운행 ${o.op}일(정상 ${o.okd}일), 배차요청 ${num(o.req)}건, 운행완료 ${num(o.done)}건(성공률 ${pct(o.req?o.done/o.req:null)}), 배차실패율 ${pct(o.rfr)}, 노쇼 ${num(o.ns)}건, 배차 후 취소 ${num(o.cc)}건, 서비스 만족률 ${o.satr==null?'-':pct(o.satr,0)}, 평균 대기 ${o.wait==null?'-':o.wait.toFixed(1)+'분'}. 정상일 평균 ${o.avg??'-'}점(${o.g||'-'}), 등급 A ${o.cnt.A}일 · B ${o.cnt.B}일 · C ${o.cnt.C}일 · D ${o.cnt.D}일.`;
   const m1=kind==='day'&&hasD(R.key)?metrics(R.key):null;
   const gradeT=m1?(m1.st==='집계 중'?'집계 중':(m1.g||'-')+(m1.score!=null?` · ${m1.score}점`:'')):(o.avg!=null?`${o.g} · 평균 ${o.avg}점`:'-');
   const drv=Object.values(A).sort((p,q)=>p.nm.localeCompare(q.nm,'ko')),cars=Object.values(CA).sort((p,q)=>carSort(p.car,q.car));
@@ -3810,11 +3811,11 @@ function vReport(){const kind=S.rk||'day',R=repRange(kind,S.rkey);if(!R)return n
   <article class="rep-doc">
   <header style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid var(--ink,#222);padding-bottom:8px;margin-bottom:12px"><div><p class="note" style="margin:0">부르미 운행</p><h1 style="margin:2px 0 0">${RKN[kind]} 리포트</h1><p style="margin:4px 0 0"><b>${esc(R.label)}</b>${R.partial?` <span class="note">(진행 중 · ${md(R.upto)}까지)</span>`:''}</p></div><p class="note" style="margin:0;text-align:right">만든 때<br>${new Date().toLocaleString('ko-KR')}</p></header>
   <h2>1. 운행 요약</h2>
-  <div class="tiles">${tile('배차요청',num(o.req)+'건',multi&&o.op?`하루 평균 ${num(Math.round(o.req/o.op))}건`:'')}${tile('운행완료',num(o.done)+'건','성공률 '+pct(o.req?o.done/o.req:null))}${tile('실질실패율',pct(o.rfr),`${num(o.rfail)} / ${num(o.rreq)}건`)}${tile('서비스 만족률',o.satr==null?'-':pct(o.satr,0),o.ev?`평가 ${num(o.ev)}건`:'')}${tile('평균 대기',o.wait==null?'-':o.wait.toFixed(1)+'분')}${tile('노쇼 · 취소',`${num(o.ns)} · ${num(o.cc)}건`)}${tile(multi?'평가 (정상일 평균)':'평가',gradeT,multi?`A ${o.cnt.A} · B ${o.cnt.B} · C ${o.cnt.C} · D ${o.cnt.D}일`:'')}</div>
+  <div class="tiles">${tile('배차요청',num(o.req)+'건',multi&&o.op?`하루 평균 ${num(Math.round(o.req/o.op))}건`:'')}${tile('운행완료',num(o.done)+'건','성공률 '+pct(o.req?o.done/o.req:null))}${tile('배차실패율',pct(o.rfr),`${num(o.rfail)} / ${num(o.rreq)}건`)}${tile('서비스 만족률',o.satr==null?'-':pct(o.satr,0),o.ev?`평가 ${num(o.ev)}건`:'')}${tile('평균 대기',o.wait==null?'-':o.wait.toFixed(1)+'분')}${tile('노쇼 · 취소',`${num(o.ns)} · ${num(o.cc)}건`)}${tile(multi?'평가 (정상일 평균)':'평가',gradeT,multi?`A ${o.cnt.A} · B ${o.cnt.B} · C ${o.cnt.C} · D ${o.cnt.D}일`:'')}</div>
   ${sent?`<div class="report" id="rsent" style="margin-top:10px">${esc(sent)}</div>`:''}
   ${m1?`<h2>2. 지표별 판정</h2><div class="scroll"><table><thead><tr><th>지표</th><th class="n">값</th><th class="n">좋음 기준</th><th class="n">주의 기준</th><th>판정</th></tr></thead><tbody>${CFG.k.map(k=>{const j=judge(m1,k);return `<tr><td>${k.n}</td><td class="n"><b>${fmt(k.f,m1.val[k.id])}</b></td><td class="n">${fmt(k.f,k.g)}</td><td class="n">${fmt(k.f,k.w)}</td><td><span class="chip ${jcls(j)}">${j}</span></td></tr>`}).join('')}</tbody></table></div>`
-   :kind==='all'?`<h2>2. 월별 흐름</h2><div class="scroll"><table><thead><tr><th>월</th><th class="n">운행일</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">실질실패율</th><th class="n">만족률</th><th class="n">평균 대기</th><th class="n">평균 점수</th><th>등급</th></tr></thead><tbody>${periods('month').filter(p=>p.op).map(p=>`<tr><td>${p.label}${p.partial?' (진행 중)':''}</td><td class="n">${p.op}</td><td class="n">${num(p.req)}</td><td class="n">${num(p.done)}</td><td class="n">${pct(p.rfr)}</td><td class="n">${pct(p.satr,0)}</td><td class="n">${p.wait??'-'}</td><td class="n">${p.avg??'-'}</td><td>${p.g?`<span class="chip g${p.g}">${p.g}</span>`:'-'}</td></tr>`).join('')}</tbody></table></div>`
-   :`<h2>2. 날짜별</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">실질실패율</th><th class="n">만족률</th><th class="n">평균 대기</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>${R.xs.filter(hasD).map(d=>{const q=metrics(d);return `<tr><td>${md(d)} (${wd(d)})</td><td>${q.st}</td><td class="n">${num(q.req)}</td><td class="n">${num(q.done)}</td><td class="n">${pct(q.rfr)}</td><td class="n">${pct(q.satr,0)}</td><td class="n">${q.wait??'-'}</td><td class="n">${q.score??''}</td><td><span class="chip ${gcls(q)}">${esc(q.grade)}</span></td></tr>`}).join('')||'<tr><td colspan="9">이 기간에는 운행기록이 없습니다.</td></tr>'}</tbody></table></div>`}
+   :kind==='all'?`<h2>2. 월별 흐름</h2><div class="scroll"><table><thead><tr><th>월</th><th class="n">운행일</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">배차실패율</th><th class="n">만족률</th><th class="n">평균 대기</th><th class="n">평균 점수</th><th>등급</th></tr></thead><tbody>${periods('month').filter(p=>p.op).map(p=>`<tr><td>${p.label}${p.partial?' (진행 중)':''}</td><td class="n">${p.op}</td><td class="n">${num(p.req)}</td><td class="n">${num(p.done)}</td><td class="n">${pct(p.rfr)}</td><td class="n">${pct(p.satr,0)}</td><td class="n">${p.wait??'-'}</td><td class="n">${p.avg??'-'}</td><td>${p.g?`<span class="chip g${p.g}">${p.g}</span>`:'-'}</td></tr>`).join('')}</tbody></table></div>`
+   :`<h2>2. 날짜별</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>상태</th><th class="n">배차요청</th><th class="n">운행완료</th><th class="n">배차실패율</th><th class="n">만족률</th><th class="n">평균 대기</th><th class="n">점수</th><th>등급</th></tr></thead><tbody>${R.xs.filter(hasD).map(d=>{const q=metrics(d);return `<tr><td>${md(d)} (${wd(d)})</td><td>${q.st}</td><td class="n">${num(q.req)}</td><td class="n">${num(q.done)}</td><td class="n">${pct(q.rfr)}</td><td class="n">${pct(q.satr,0)}</td><td class="n">${q.wait??'-'}</td><td class="n">${q.score??''}</td><td><span class="chip ${gcls(q)}">${esc(q.grade)}</span></td></tr>`}).join('')||'<tr><td colspan="9">이 기간에는 운행기록이 없습니다.</td></tr>'}</tbody></table></div>`}
   <h2>3. 기사님별</h2>${drv.length?`<div class="scroll"><table><thead><tr><th>기사</th>${multi?'<th class="n">근무일</th><th class="n">연차·휴무</th>':''}<th>호차</th>${multi?'':'<th>출근 ~ 퇴근</th>'}<th class="n">근무표 지킨 비율</th><th>근무 평가</th><th class="n">늦게 시작 · 일찍 끝냄</th><th class="n">비상대기 초과</th><th class="n">이동시간</th><th class="n">승하차</th><th>운전 습관</th><th class="n">과속 횟수</th><th class="n">급가속 · 급감속</th></tr></thead><tbody>
    ${drv.map(a=>{const sy=styleOf(a.mv*60,a.sp,a.ha+a.hd,a.sv),f=a.sched?a.on/a.sched:null,T=thrOf(a.nm),av=a.scn?Math.round(a.scs/a.scn):null,j=av!=null?(av>=80?'좋음':av>=60?'보통':'주의'):f==null?'-':f*100>=T.good?'좋음':f*100>=T.ok?'보통':'주의',one=!multi?DRS[R.key]?.drv?.[a.nm]:null;
      return `<tr><td><b>${esc(a.nm)}</b> ${grpChip(a.nm)}</td>${multi?`<td class="n">${a.days}</td><td class="n">${a.lv?a.lv+'일':'-'}</td>`:''}<td>${[...a.cars].sort(carSort).map(esc).join(', ')||'-'}</td>${multi?'':`<td>${one?`${hm2(one.in)} ~ ${hm2(one.out)}`:'-'}</td>`}<td class="n"><b>${pct(f,0)}</b></td><td><span class="chip ${j==='좋음'?'gA':j==='보통'?'gC':j==='주의'?'gD':''}">${j}</span>${av!=null?` <span class="note">${av}점</span>`:''}${multi?` <span class="note">주의 ${a.g.주의}일</span>`:''}</td><td class="n">${a.late}분 · ${a.early}분</td><td class="n ${a.b?'bad':''}">${a.b}분</td><td class="n">${dur(a.mv)}</td><td class="n">${num(a.A)}</td><td><span class="chip ${scl(sy.j)}">${sy.j}</span></td><td class="n">${a.sv?a.spn+'번':'-'}</td><td class="n">${a.sv?a.ha+' · '+a.hd:'-'}</td></tr>`}).join('')}${multi?rosterRowsP(new Set(drv.map(a=>a.nm)),14):rosterRows(R.key,new Set(drv.map(a=>a.nm)),12)}</tbody></table></div>`:'<p class="note">이 기간에는 근무표·경로 자료가 없습니다.</p>'}
@@ -3972,7 +3973,7 @@ async function openLocal(){
   if(window.claude?.use){db=await window.claude.use('db');
     if(!db){clearTimeout(tm);$('#app').innerHTML='<p class="warn">이 화면에서는 저장소를 쓸 수 없습니다. claude.ai에 로그인한 상태로 열어 주세요.</p>';return}}
   else{try{db=await openLocal()}catch(e){clearTimeout(tm);$('#app').innerHTML='<p class="warn">이 브라우저에서는 자료를 저장할 수 없습니다. 크롬이나 엣지로 열어 주세요.</p>';return}}}
-  db.doc('config/main').onSnapshot(s=>{if(s.exists){const c=s.data();CFG={...structuredClone(DEF),...structuredClone(c)}}else CFG=structuredClone(DEF);if(loaded)render()},()=>{});
+  db.doc('config/main').onSnapshot(s=>{if(s.exists){const c=s.data();CFG={...structuredClone(DEF),...structuredClone(c)};for(const k of CFG.k||[])if(k.id==='rfr'){k.n='배차실패율';if(k.g===0.04&&k.w===0.055){k.g=0.05;k.w=0.065}}}else CFG=structuredClone(DEF);if(loaded)render()},()=>{});
   db.collection('hist').onSnapshot(q=>{const h={days:{},weeks:{}};for(const x of q.docs){const v=x.data();if(x.id==='days')h.days=v.v||{};if(x.id==='weeks')h.weeks=v.v||{}}HIST=h;if(loaded)render()},()=>{});
   db.doc('ref/main').onSnapshot(s=>{const r=s.exists?s.data():{};REF={stops:r.stops||{},hol:r.hol||{},veh:r.veh||[]};if(loaded)render()},()=>{});
   DBR=true;
