@@ -2450,7 +2450,7 @@ var qrcode = function() {
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['일','월','화','수','목','금','토'];
-const DEF={dup:5,bdup:5,minreq:100,cutoff:'21:00',minsat:3,
+const DEF={dup:5,bdup:5,minreq:100,cutoff:'21:00',cutoffW:'17:00',minsat:3,
  k:[{id:'rfr',n:'배차실패율',low:1,g:0.05,w:0.065,pt:40,f:'p1'},{id:'sat',n:'서비스 만족률',low:0,g:0.70,w:0.50,pt:20,f:'p0'},{id:'ns',n:'노쇼율',low:1,g:0.06,w:0.075,pt:15,f:'p1'},{id:'cc',n:'배차 후 취소율',low:1,g:0.22,w:0.25,pt:10,f:'p1'},{id:'wait',n:'평균 대기(분)',low:1,g:3.5,w:4.0,pt:15,f:'m'}],
  gr:{A:85,B:70,C:50}};
 let HIST={days:{},weeks:{}}, REF={stops:{},hol:{},veh:[]}, BUL=new Set(), CFG=structuredClone(DEF), DAYS={}, PARTS={}, MEMO={}, db=null, loaded=false, cur=null, ALLK=null, FIN=null;
@@ -2505,8 +2505,8 @@ function metrics(d){
   m.val={rfr:m.rfr,sat:m.satr,ns:m.ns_r,cc:m.cc_r,wait:m.wait};
   // status
   const all=days(),last=all[all.length-1];
-  if(!m.req)m.st=d<all[0]?'자료 없음':(ds(d).getDay()%6===0?'주말·휴무':'데이터 없음');
-  else if(d===last&&m.last<sec(CFG.cutoff))m.st='집계 중';
+  if(!m.req)m.st=d<all[0]?'자료 없음':((ds(d).getDay()%6===0||REF.hol?.[d])?'주말·휴무':'데이터 없음');
+  else if(d===last&&m.last<sec((ds(d).getDay()%6===0||REF.hol?.[d])?(CFG.cutoffW||'17:00'):CFG.cutoff))m.st='집계 중';
   else if(m.rreq<CFG.minreq)m.st='건수 적음';else m.st='정상';
   // score
   let earn=0,av=0;m.pts={};
@@ -2841,7 +2841,7 @@ function vSet(){return `<h1>기준값</h1><p>판정 기준과 배점을 바꾸�
   <tr><td>중복 요청 기준 (같은 번호가 이 시간 안에 다시 요청하면 앞 요청은 실질요청에서 뺌)</td><td><input id="dup" type="number" value="${CFG.dup}"> 분</td></tr>
   <tr><td>배차불가 중복 기준 (주간평가와 같음: 실패 뒤 이 시간 안에 다시 요청해 배차됐거나 연달아 실패한 건은 뺌, 0이면 모두 셈)</td><td><input id="bdup" type="number" value="${CFG.bdup??5}"> 분</td></tr>
   <tr><td>평가 최소 전체수요 (이보다 적으면 ‘건수 적음’)</td><td><input id="minreq" type="number" value="${CFG.minreq}"> 건</td></tr>
-  <tr><td>하루 마감 시각 (가장 최근 날의 마지막 요청이 이보다 이르면 ‘집계 중’)</td><td><input id="cutoff" type="time" value="${CFG.cutoff}"></td></tr>
+  <tr><td>평일 마감 확인 시각 (평일 운행 22시까지 · 가장 최근 날의 마지막 요청이 이보다 이르면 ‘집계 중’)</td><td><input id="cutoff" type="time" value="${CFG.cutoff}"></td></tr><tr><td>토·일·공휴일 마감 확인 시각 (08~18시 운행 · 공휴일은 아래 휴일 목록 기준)</td><td><input id="cutoffW" type="time" value="${CFG.cutoffW||'17:00'}"></td></tr>
   <tr><td>만족률 최소 평가건수 (미만이면 만족률은 점수에서 뺌)</td><td><input id="minsat" type="number" value="${CFG.minsat}"> 건</td></tr>
   <tr><td>등급 A / B / C 최소 점수</td><td><input id="gA" type="number" value="${CFG.gr.A}"> <input id="gB" type="number" value="${CFG.gr.B}"> <input id="gC" type="number" value="${CFG.gr.C}"></td></tr></tbody></table>
   <div class="bar" style="margin-top:14px"><button class="pri" id="ssave">저장</button><button id="sreset">처음 값으로</button><span class="note" id="sstat"></span></div>
@@ -2859,7 +2859,7 @@ function stopNames(){const s=new Set(Object.keys(REF.stops||{}));for(const d in 
 const refSave=async r=>db.doc('ref/main').set({stops:r.stops||{},hol:r.hol||{},veh:r.veh||[]});
 function afterSet(){
   const read=()=>{const c=structuredClone(CFG);c.k.forEach((k,i)=>{const g=+$('#g'+i).value,w=+$('#w'+i).value;k.g=k.f==='m'?g:g/100;k.w=k.f==='m'?w:w/100;k.pt=+$('#p'+i).value});
-    c.dup=+$('#dup').value;c.bdup=+$('#bdup').value;c.minreq=+$('#minreq').value;c.cutoff=$('#cutoff').value||'21:00';c.minsat=+$('#minsat').value;c.gr={A:+$('#gA').value,B:+$('#gB').value,C:+$('#gC').value};return c};
+    c.dup=+$('#dup').value;c.bdup=+$('#bdup').value;c.minreq=+$('#minreq').value;c.cutoff=$('#cutoff').value||'21:00';c.cutoffW=$('#cutoffW').value||'17:00';c.minsat=+$('#minsat').value;c.gr={A:+$('#gA').value,B:+$('#gB').value,C:+$('#gC').value};return c};
   $('#ssave').addEventListener('click',async()=>{$('#sstat').textContent='저장 중…';try{await db.doc('config/main').set(read());$('#sstat').textContent='저장했습니다.'}catch(e){$('#sstat').textContent='저장하지 못했습니다 ('+e.code+')'}});
   $('#hadd').addEventListener('click',async()=>{const d=$('#hd').value;if(!d){$('#hstat').textContent='날짜를 고르세요.';return}try{await refSave({...REF,hol:{...REF.hol,[d]:$('#hk').value}})}catch(e){$('#hstat').textContent='저장하지 못했습니다'}});
   document.querySelectorAll('[data-hdel]').forEach(b=>b.addEventListener('click',async()=>{const h={...REF.hol};delete h[b.dataset.hdel];try{await refSave({...REF,hol:h})}catch(e){}}));
