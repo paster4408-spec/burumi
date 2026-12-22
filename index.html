@@ -3749,7 +3749,7 @@ function parseSchedWb(wb){const out=[];
     const pr=a.slice(0,hi).find(r=>hnorm(r[0]).includes('차량번호'));const pmis=[];if(pr){const pm={};for(let c=1;c<pr.length;c++){const pv=String(pr[c]||'').trim();const pc=/\d{4}/.test(pv)?carOfNo(pv):null;if(pc)pm[c]=pc}if(Object.keys(pm).length&&new Set(Object.values(pm)).size===Object.keys(pm).length){const nm={};for(const c in pm){if(cols[c]&&cols[c]!==pm[c])pmis.push(`${String(pr[c]).trim()} → ${pm[c]}`);const nm0=String(a[hi][c]||'').replace(/[\s\-_]*\d+\s*호차\s*$/,'').trim();cols[c]=pm[c];if(nm0)nm[pm[c]]=nm0}for(const k in main)delete main[k];Object.assign(main,nm)}}
     for(const c in cols){const car=cols[c];for(let r=hi+1;r<=end;r++){const v=String(a[r][c]||'').trim();if(!v)continue;
       const L=v.split(/\n+/).map(x=>x.trim()).filter(Boolean);const tl=L.find(x=>/\d{1,2}:?\d{2}\s*[~\-]/.test(x))||'';const nm=(L.find(x=>x!==tl)||tl.replace(/\d{1,2}:?\d{2}\s*[~\-]\s*\d{1,2}:?\d{2}/,'')||'').replace(/\s+/g,'');
-      const tm=tl.split(/[~\-]/).map(x=>x.trim());let s=tp(tm[0]),e=tp(tm[1]||'');const rs=rowT[r]?.[0],re=rowT[span(r,+c)]?.[1];
+      const tx=tl.match(/(\d{1,2}:?\d{2})\s*[~\-]\s*(\d{1,2}:?\d{2})/),tm=tx?[tx[1],tx[2]]:tl.split(/[~\-]/).map(x=>x.trim());let s=tp(tm[0]),e=tp(tm[1]||'');const rs=rowT[r]?.[0],re=rowT[span(r,+c)]?.[1];
       if(s==null)s=rs;if(e==null||e<=s){e=re;fix++}if(s==null||e==null||e<=s)continue;
       if(/\d/.test(nm)||nm.length>12)continue;
       const rd=nm.match(/^(.+?)\((동승|교육)\)$/);if(rd){const t=rd[1];(rides[t]??=[]).push(`${car} ${mm(s)}~${mm(e)}`);if(main[car]){(cars[car]??=[]).push([main[car],s,e])}continue}
