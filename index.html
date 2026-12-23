@@ -118,6 +118,27 @@ ul.chkl{columns:2 460px;column-gap:28px;margin:0;padding-left:18px;font-size:13.
 @media(max-width:600px){.nowg{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.k3{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.k3 .kpi{border-right:1px solid var(--rule)}}
 .vform{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.vform label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut,#555)}.vform input,.vform select{width:100%}.vform .wide{grid-column:1/-1}
 tr.mute td{background:#f6f7f9;color:#667}
+.pbar{display:inline-block;width:80px;height:8px;background:#eee;border-radius:4px;vertical-align:middle;overflow:hidden}.pbar i{display:block;height:100%}
+.slip .pbar{width:100%}
+.stk{display:flex;height:14px;width:100%;min-width:220px;background:#f3f3f3;border-radius:3px;overflow:hidden}.stk i{display:block;height:100%}
+.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.pin{background:#FFF2CC;border:1px solid #d9c27a;border-radius:4px;padding:3px 5px;min-height:30px;font:inherit}
+.ptbl td,.ptbl th{padding:4px;white-space:nowrap}
+.tgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}.tgrid label input{background:#FFF2CC}
+.slip{max-width:800px;margin:0 auto;background:#fff;color:#111;border:1px solid #bfbfbf;padding:34px 40px;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.slip .st{text-align:center;font-size:28px;font-weight:700;letter-spacing:.5em;color:#1F3864}
+.slip .ss{text-align:center;color:#595959;font-size:13px;padding-bottom:8px;border-bottom:3px double #1F3864;margin-bottom:16px}
+.slip .sh{background:#1F3864;color:#fff;font-weight:700;font-size:13px;padding:5px 10px;margin:16px 0 0}
+.slip table.sk{width:100%;border-collapse:collapse;font-size:13px}.slip .sk th,.slip .sk td{border:1px solid #a6a6a6;padding:6px 8px}
+.slip .sk th{background:#F2F2F2;font-weight:700;text-align:center;white-space:nowrap}.slip .sk th.l{text-align:center}
+.slip .sk.c td{text-align:center}.slip .sk td.n{text-align:right;font-variant-numeric:tabular-nums}
+.slip .sk tr.tt th,.slip .sk tr.tt td{background:#DDEBF7}
+.slip .sm{font-size:11.5px;color:#444}
+.slip .two{display:grid;grid-template-columns:1.1fr 1fr;gap:12px}
+.slip .net{display:flex;justify-content:space-between;align-items:center;margin-top:16px;border:2px solid #1F3864}.slip .net span{background:#1F3864;color:#fff;font-weight:700;padding:10px 14px}.slip .net b{font-size:22px;color:#1F3864;padding:0 16px}
+.slip .sf{text-align:center;margin-top:26px;line-height:1.6}
+@media (max-width:700px){.slip{padding:18px 12px}.slip .two{grid-template-columns:1fr}}
+@media print{body.pslip #app>*:not(.slipwrap){display:none!important}body.pslip .slip{border:0;padding:0;max-width:none}body.pslip .slip .sk th,body.pslip .slip .sk td{padding:4px 6px;font-size:12px}body.pslip .slip .sh{margin-top:10px}body.pslip .slip .sf{margin-top:14px;line-height:1.4}body.pslip .slip .net b{font-size:18px}body.pslip .slip .net span{padding:7px 12px}body.pslip .pgb{break-after:page}.slip .sh,.slip .net span,.slip .sk th,.slip .sk tr.tt td,.pbar i{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -3774,8 +3795,139 @@ async function saveScheds(L){let log='';const ds2=[];
   if(ds2.length){dcur=ds2[ds2.length-1];S.sdraft=null}
   return log}
 
-const V={staff:[vStaff,afterStaff],report:[vReport,afterReport],share:[vShare,afterShare],style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,afterHome],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,afterDriver],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],fuel:[vFuel,afterFuel],att:[vAtt,afterAtt],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
-const G=[['home','홈',[['home','전체 대시보드']]],['todo','할 일',[['todo','할 일 목록']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['style','운전 습관'],['places','머문 장소'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['fuel','주유 기록'],['att','근태'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['rep','리포트',[['report','일일 · 주간 · 월간 · 누적 리포트']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],['staff','기사 명단·평가 기준'],...(SB?[['accounts','계정 관리'],['share','공유 링크 · QR']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
+// ---------- 급여 (관리자 전용) ----------
+let PAYD=null,PAYERR='';
+const PAYR={base:3200000,hrs:209,ot:1.5,sp:1.5,spo:2,spd:7,bb:3000000,ci:[.045,.03545,.004591,.0115,.08],ei:[.045,.03545,.004591,.009]};
+async function payLoad(){if(PAYD)return;if(!db){await new Promise(r=>setTimeout(r,500));return}try{
+  if(db?.payAll){const r=await db.payAll();PAYD={};for(const x of r||[])PAYD[x.key]=x.val}
+  else if(db?.local){PAYD=JSON.parse(localStorage.getItem('burumi_pay')||'{}')}else PAYD={};
+  }catch(e){PAYERR=String(e.code||e.message||e);PAYD={}}}
+async function paySave(k,v){if(db?.payPut)await db.payPut(k,v);else if(db?.local){const o=JSON.parse(localStorage.getItem('burumi_pay')||'{}');o[k]=v;localStorage.setItem('burumi_pay',JSON.stringify(o))}PAYD[k]=v}
+async function payDelK(k){if(db?.payDel)await db.payDel(k);else if(db?.local){const o=JSON.parse(localStorage.getItem('burumi_pay')||'{}');delete o[k];localStorage.setItem('burumi_pay',JSON.stringify(o))}delete PAYD[k]}
+const fl10=x=>Math.floor(x/10+1e-9)*10,pn=x=>{const v=parseFloat(String(x??'').replace(/,/g,''));return isFinite(v)?v:0};
+function payCalc(p,M){const r={...PAYR,...(M.r||{})},bsm=p.org==='bsm',o={};
+  o.hr=bsm?r.bb/r.hrs:pn(p.base)/r.hrs;o.base=Math.round(pn(p.base));const sh=pn(p.spd)*r.spd+pn(p.sph);o.sh=sh;
+  if(bsm){const u=fl10(r.bb/r.hrs*r.ot),u2=fl10(r.bb/r.hrs*r.spo);o.u1=u;o.u2=u;o.u3=u2;o.ot=fl10(pn(p.ot)*u);o.sp=fl10(sh*u);o.spo=fl10(pn(p.spo)*u2)}
+  else{o.u1=o.hr*r.ot;o.u2=o.hr*r.sp;o.u3=o.hr*r.spo;o.ot=Math.round(pn(p.ot)*o.u1);o.sp=Math.round(sh*o.u2);o.spo=Math.round(pn(p.spo)*o.u3)}
+  o.etc=Math.round(pn(p.etc));o.tot=o.base+o.ot+o.sp+o.spo+o.etc;o.al=o.tot-o.base;
+  o.rB=o.base?o.al/o.base:null;o.sB=o.tot?o.base/o.tot:null;o.sA=o.tot?o.al/o.tot:null;
+  const t=o.tot,tk=Math.floor(t/1000)*1000;
+  if(p.ins){o.c=[tk*r.ci[0],t*r.ci[1],t*r.ci[2],t*r.ci[3],t*r.ci[4]];o.cs=Math.ceil(o.c.reduce((a,b)=>a+b,0)/10-1e-9)*10;
+    o.d=[fl10(tk*r.ei[0]),fl10(t*r.ei[1]),fl10(t*r.ei[2]),fl10(t*r.ei[3])]}else{o.c=[0,0,0,0,0];o.cs=0;o.d=[0,0,0,0]}
+  o.d.push(Math.round(pn(p.tax)),Math.round(pn(p.ltax)));o.ds=o.d.reduce((a,b)=>a+b,0);o.net=o.tot-o.ds;o.cost=o.tot+o.cs;return o}
+const PAYSEED={gs:{ym:'2026년 8월분',per:'2026.08.01 ~ 2026.08.31',pay:'2026-09-25',days:31},bsm:{ym:'2026년 10월분',per:'2026.09.21 ~ 2026.10.20',pay:'2026-11-10'},
+  co:'주식회사 지에스렌트카 평택캠퍼스점',r:{...PAYR},ppl:[]};
+const W0=n=>n==null||!isFinite(n)?'-':num(Math.round(n));
+const P1=x=>x==null||!isFinite(x)?'-':(x*100).toFixed(1)+'%';
+function payKeys(){return Object.keys(PAYD||{}).sort().reverse()}
+function payNorm(M){if(!M||typeof M!=='object')return null;M.gs={...PAYSEED.gs,...(M.gs||{})};M.bsm={...PAYSEED.bsm,...(M.bsm||{})};M.r={...PAYR,...(M.r||{})};if(!Array.isArray(M.ppl))M.ppl=[];return M}
+function payCur(){const ks=payKeys();if(!ks.includes(S.pk))S.pk=ks[0];return S.pk?payNorm(PAYD[S.pk]):null}
+function payBar(x,c){const w=Math.max(0,Math.min(1,x||0))*100;return `<span class="pbar"><i style="width:${w}%;background:${c}"></i></span>`}
+function vPay(){
+  if(VIEW)return '<p class="warn">관리자만 볼 수 있습니다.</p>';
+  if(!PAYD){payLoad().then(()=>{if(S.view==='pay')render()});return '<h1>급여</h1><p class="empty">급여 자료를 불러오는 중입니다…</p>'}
+  const M=payCur(),ks=payKeys();const tab=S.pt||'sum';
+  const head=`<h1>급여 <span class="chip" style="vertical-align:middle">관리자만 보임</span></h1>
+  ${PAYERR?`<div class="warn">급여 자료를 불러오지 못했습니다 (${esc(PAYERR)})</div>`:''}
+  <div class="bar noprint"><select id="pk">${ks.map(k=>`<option value="${k}" ${k===S.pk?'selected':''}>${esc(PAYD[k].gs?.ym||k)} · BSM ${esc(PAYD[k].bsm?.ym||'')}</option>`).join('')}</select>
+   <button id="pnew" class="mini">다음 달 만들기</button>${M?`<button id="pdel" class="mini">이 달 지우기</button>`:''}<span class="sp"></span>
+   ${['sum:한눈에','led:급여대장 (입력)','slip:급여명세서','set:기준값'].map(x=>{const [k,n]=x.split(':');return `<button data-pt="${k}" class="${tab===k?'pri':''}">${n}</button>`}).join('')}</div>`;
+  if(!M)return head+`<div class="info">아직 급여 자료가 없습니다. <b>다음 달 만들기</b>를 누르면 빈 급여대장이 생깁니다.</div>`;
+  const C=M.ppl.map(p=>({p,c:payCalc(p,M)}));const sum=(f,org)=>C.filter(x=>!org||x.p.org===org).reduce((a,x)=>a+(typeof f==='function'?f(x.c):x.c[f]),0);
+  const orgN=o=>o==='bsm'?'비에스엠':'지에스렌트카';
+  let body='';
+  if(tab==='sum'){const tb=sum('base'),ta=sum('al'),tt=sum('tot');
+    const mx=Math.max(1,...C.map(x=>x.c.tot));
+    body=`<div class="tiles">${[['총 지급액',W0(tt)+'원'],['기본급 합계',W0(tb)+'원'],['수당 합계',W0(ta)+'원'],['기본급 대비 수당',P1(tb?ta/tb:null)],['회사부담 4대보험',W0(sum('cs'))+'원'],['총 인건비',W0(sum('cost'))+'원']].map(([a,b])=>`<div class="tile"><div class="note">${a}</div><b style="font-size:20px">${b}</b></div>`).join('')}</div>
+    <div class="note">${orgN('gs')} ${esc(M.gs.ym)} (${esc(M.gs.per)}) · ${orgN('bsm')} ${esc(M.bsm.ym)} (${esc(M.bsm.per)})</div>
+    <h2>사람별 지급 구성</h2><div class="legend"><span><i class="lg" style="background:#2F5597"></i>기본급</span><span><i class="lg" style="background:#C65911"></i>연장수당</span><span><i class="lg" style="background:#BF9000"></i>특근·특근연장</span><span><i class="lg" style="background:#A5A5A5"></i>기타수당</span></div>
+    <div class="scroll"><table><thead><tr><th>성명</th><th>소속</th><th style="min-width:260px">구성</th><th class="n">기본급</th><th class="n">연장</th><th class="n">특근</th><th class="n">기타</th><th class="n">지급합계</th><th class="n">기본급 대비 수당</th><th class="n">지급액 중 수당</th></tr></thead><tbody>
+    ${C.map(({p,c})=>`<tr><td><b>${esc(p.n)}</b></td><td>${orgN(p.org)}</td><td><span class="stk">${[[c.base,'#2F5597'],[c.ot,'#C65911'],[c.sp+c.spo,'#BF9000'],[c.etc,'#A5A5A5']].map(([v,col])=>v>0?`<i style="width:${v/mx*100}%;background:${col}" title="${W0(v)}원"></i>`:'').join('')}</span></td>
+      <td class="n">${W0(c.base)}</td><td class="n">${W0(c.ot)}</td><td class="n">${W0(c.sp+c.spo)}</td><td class="n">${W0(c.etc)}</td><td class="n"><b>${W0(c.tot)}</b></td><td class="n">${P1(c.rB)} ${payBar(c.rB,'#C65911')}</td><td class="n">${P1(c.sA)}</td></tr>`).join('')}
+    ${['gs','bsm'].map(o=>`<tr class="k2"><td colspan="3"><b>${orgN(o)} 합계</b></td><td class="n">${W0(sum('base',o))}</td><td class="n">${W0(sum('ot',o))}</td><td class="n">${W0(sum(c=>c.sp+c.spo,o))}</td><td class="n">${W0(sum('etc',o))}</td><td class="n"><b>${W0(sum('tot',o))}</b></td><td class="n">${P1(sum('base',o)?sum('al',o)/sum('base',o):null)}</td><td class="n">${P1(sum('tot',o)?sum('al',o)/sum('tot',o):null)}</td></tr>`).join('')}
+    </tbody></table></div><p class="note">기본급 대비 수당 = 수당 합계 ÷ 기본급 (예: 20% → 기본급 100만 원당 수당 20만 원)</p>`}
+  if(tab==='led'){const f=(i,k,v,w,t)=>`<input data-pf="${i}|${k}" value="${esc(v??'')}" style="width:${w||70}px" ${t?`type="${t}"`:'inputmode="decimal"'} class="pin">`;
+    body=`<p class="note">노란 칸을 고치고 <b>저장</b>을 누르세요. 칸을 벗어나면 금액이 바로 다시 계산됩니다.</p>
+    <div class="scroll"><table class="ptbl"><thead><tr><th>성명</th><th>소속</th><th>근무구분</th><th>입사일</th><th>4대보험</th><th>월 기본급</th><th>연장(시간)</th><th>특근(일)</th><th>특근(시간)</th><th>특근연장(시간)</th><th>기타수당</th><th>기타 내용</th><th>소득세</th><th>지방소득세</th><th class="n">지급합계</th><th class="n">차인지급액</th><th></th></tr></thead><tbody>
+    ${C.map(({p,c},i)=>`<tr><td>${f(i,'n',p.n,90,'text')}</td><td><select data-pf="${i}|org" class="pin"><option value="gs" ${p.org!=='bsm'?'selected':''}>지에스렌트카</option><option value="bsm" ${p.org==='bsm'?'selected':''}>비에스엠</option></select></td>
+      <td>${f(i,'kind',p.kind,90,'text')}</td><td>${f(i,'hire',p.hire,130,'date')}</td><td><input type="checkbox" data-pf="${i}|ins" ${p.ins?'checked':''}></td>
+      <td>${f(i,'base',p.base,100)}</td><td>${f(i,'ot',p.ot,60)}</td><td>${f(i,'spd',p.spd,50)}</td><td>${f(i,'sph',p.sph,60)}</td><td>${f(i,'spo',p.spo,60)}</td><td>${f(i,'etc',p.etc,90)}</td><td>${f(i,'etcn',p.etcn,140,'text')}</td><td>${f(i,'tax',p.tax,80)}</td><td>${f(i,'ltax',p.ltax,70)}</td>
+      <td class="n"><b>${W0(c.tot)}</b></td><td class="n">${W0(c.net)}</td><td><button class="mini" data-prm="${i}">빼기</button></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="bar" style="margin-top:10px"><button id="padd" class="mini">사람 추가</button><span class="sp"></span><button id="psave" class="pri">저장</button><span id="pmsg" class="note"></span></div>
+    <p class="note">· 지에스렌트카: 연장수당 = 연장시간 × (월 기본급 ÷ ${M.r?.hrs||209}) × ${M.r?.ot??1.5}배 · 특근수당 = (특근일수 × ${M.r?.spd??7}시간 + 특근시간) × 시급 × ${M.r?.sp??1.5}배 · 특근연장 × ${M.r?.spo??2}배<br>
+    · 비에스엠: 청구서처럼 단가 ${W0(fl10((M.r?.bb||3e6)/(M.r?.hrs||209)*(M.r?.ot??1.5)))}원 · 특근연장 ${W0(fl10((M.r?.bb||3e6)/(M.r?.hrs||209)*(M.r?.spo??2)))}원, 금액은 10원 미만 버림 · 박형민 기사님 고정 연장수당은 '기타수당'에 적습니다<br>
+    · 4대보험 칸을 켠 사람만 회사부담 4대보험과 본인 공제를 계산합니다. 소득세·지방소득세는 간이세액표 금액을 적습니다.</p>`}
+  if(tab==='set'){const g=(k,v,lab,t)=>`<label>${lab}<input data-ps="${k}" value="${esc(v??'')}" ${t?`type="${t}"`:''}></label>`;const r={...PAYR,...(M.r||{})};
+    body=`<div class="tgrid">
+    ${g('gs.ym',M.gs.ym,'지에스렌트카 귀속 연월')}${g('gs.per',M.gs.per,'지에스렌트카 근무 기간 (1일~말일)')}${g('gs.pay',M.gs.pay,'지에스렌트카 지급일','date')}${g('gs.days',M.gs.days,'그 달 일수')}
+    ${g('bsm.ym',M.bsm.ym,'비에스엠 귀속 연월')}${g('bsm.per',M.bsm.per,'비에스엠 근무 기간 (21일~20일)')}${g('bsm.pay',M.bsm.pay,'비에스엠 지급일','date')}${g('co',M.co,'회사명 (명세서 아래)')}
+    ${g('r.hrs',r.hrs,'월 소정근로시간')}${g('r.ot',r.ot,'연장 배율')}${g('r.sp',r.sp,'특근 배율')}${g('r.spo',r.spo,'특근연장 배율')}${g('r.spd',r.spd,'특근 하루 시간')}${g('r.bb',r.bb,'비에스엠 기준 월급')}
+    ${['국민연금','건강보험','장기요양','고용보험','산재보험'].map((n,i)=>g('r.ci.'+i,r.ci[i],'회사부담 '+n)).join('')}
+    ${['국민연금','건강보험','장기요양','고용보험'].map((n,i)=>g('r.ei.'+i,r.ei[i],'본인 '+n)).join('')}
+    </div><div class="bar" style="margin-top:10px"><button id="psave" class="pri">저장</button><span id="pmsg" class="note"></span></div>
+    <p class="note">요율은 소수로 적습니다 (예: 4.5% → 0.045).</p>`}
+  if(tab==='slip'){const sel=C.find(x=>x.p.n===S.pp)||C[0];if(!sel)return head+'<div class="info">급여대장에 사람이 없습니다.</div>';S.pp=sel.p.n;const {p,c}=sel,O=p.org==='bsm'?M.bsm:M.gs;
+    const why=(h,u)=>h?`${num(+(+h).toFixed(2))}시간 × ${W0(u)}원`:'-';
+    const ins=p.ins;
+    body=`<div class="bar noprint"><select id="pp">${C.map(x=>`<option ${x.p.n===p.n?'selected':''}>${esc(x.p.n)}</option>`).join('')}</select><button id="pprint" class="pri">인쇄 · PDF로 저장</button><button id="pprintall" class="mini">모두 인쇄</button></div>
+    <div class="slipwrap">${paySlip(M,p,c)}</div>`}
+  return head+body}
+function paySlip(M,p,c){const O=p.org==='bsm'?M.bsm:M.gs,orgN=p.org==='bsm'?'비에스엠':'지에스렌트카';
+  const why=(h,u)=>pn(h)?`${num(+pn(h).toFixed(2))}시간 × ${W0(u)}원`:'-';
+  const rowsP=[['기 본 급','월 기본급',c.base],['연장수당',why(p.ot,c.u1),c.ot],['특근수당',why(c.sh,c.u2),c.sp],['특근연장수당',why(p.spo,c.u3),c.spo],['기타수당',c.etc?esc(p.etcn||''):'-',c.etc]];
+  const rowsD=[['국민연금','4.5%',c.d[0]],['건강보험','3.545%',c.d[1]],['장기요양','건강보험 × 12.95%',c.d[2]],['고용보험','0.9%',c.d[3]],['소득세','간이세액표',c.d[4]],['지방소득세','소득세 × 10%',c.d[5]]];
+  const fd=d=>d?`${+d.slice(0,4)}년 ${+d.slice(5,7)}월 ${+d.slice(8,10)}일`:'';
+  return `<div class="slip"><div class="st">급 여 명 세 서</div><div class="ss">( ${esc(O.ym)} · 근무 기간 ${esc(O.per)} )</div>
+  <table class="sk"><tr><th>성 명</th><td><b>${esc(p.n)}</b></td><th>소 속</th><td>${orgN}</td><th>근무구분</th><td>${esc(p.kind||'')}</td></tr>
+  <tr><th>입 사 일</th><td>${esc(p.hire||'')}</td><th>통상시급</th><td>${num(+c.hr.toFixed(2))}원</td><th>지 급 일</th><td>${fd(O.pay)}</td></tr></table>
+  <div class="sh">근태 현황</div><table class="sk c"><tr><th>정상근무(일)</th><th>연장(시간)</th><th>특근(일)</th><th>특근(시간)</th><th>특근연장(시간)</th><th>특근 합계(시간)</th></tr>
+  <tr><td>${p.org==='bsm'?'-':esc(M.gs.days)}</td><td>${num(pn(p.ot))}</td><td>${num(pn(p.spd))}</td><td>${num(pn(p.sph))}</td><td>${num(pn(p.spo))}</td><td>${num(c.sh)}</td></tr></table>
+  <div class="two"><div><div class="sh">지급 내역</div><table class="sk"><tr><th>항 목</th><th>산출 근거</th><th>금 액</th><th>비 율</th></tr>
+   ${rowsP.map(([a,b,v])=>`<tr><th class="l">${a}</th><td class="sm">${b}</td><td class="n">${W0(v)}</td><td class="n sm">${c.tot?P1(v/c.tot):'-'}</td></tr>`).join('')}
+   <tr class="tt"><th>지 급 합 계</th><td></td><td class="n"><b>${W0(c.tot)}</b></td><td class="n sm">100%</td></tr></table></div>
+  <div><div class="sh">공제 내역 <span class="sm">(본인 부담 · 예상)</span></div><table class="sk"><tr><th>항 목</th><th>산출 근거</th><th>금 액</th></tr>
+   ${rowsD.map(([a,b,v])=>`<tr><th class="l">${a}</th><td class="sm">${p.ins||a.includes('소득')?b:'미적용'}</td><td class="n">${W0(v)}</td></tr>`).join('')}
+   <tr class="tt"><th>공 제 합 계</th><td></td><td class="n"><b>${W0(c.ds)}</b></td></tr></table></div></div>
+  <div class="net"><span>차 인 지 급 액 (지급합계 − 공제합계)</span><b>${W0(c.net)} 원</b></div>
+  <div class="sh">한눈에 보기 — 기본급 대비 얼마를 더 받았나</div><table class="sk">
+   ${[['기본급 대비 수당',c.rB,'#C65911','수당 합계 ÷ 기본급'],['지급액 중 기본급',c.sB,'#2F5597','기본급 ÷ 지급합계'],['지급액 중 수당 (잔업·특근 등)',c.sA,'#C65911','수당 ÷ 지급합계'],['연장수당 ÷ 기본급',c.base?c.ot/c.base:null,'#C65911','잔업비가 기본급의 몇 %'],['특근(연장 포함) ÷ 기본급',c.base?(c.sp+c.spo)/c.base:null,'#BF9000','주말·특근이 기본급의 몇 %']].map(([a,v,col,d])=>`<tr><th class="l">${a}</th><td class="n" style="width:70px"><b>${P1(v)}</b></td><td style="width:45%">${payBar(v,col)}</td><td class="sm">${d}</td></tr>`).join('')}</table>
+  ${p.ins?`<div class="sh">참고 — 회사 부담 4대보험 · 총 인건비</div><table class="sk c"><tr><th>국민연금</th><th>건강보험</th><th>장기요양</th><th>고용보험</th><th>산재보험</th><th>회사부담 계</th><th>총 인건비</th></tr>
+   <tr>${c.c.map(v=>`<td class="n">${W0(v)}</td>`).join('')}<td class="n"><b>${W0(c.cs)}</b></td><td class="n"><b>${W0(c.cost)}</b></td></tr></table>`:''}
+  <div class="sf">위 금액을 정히 지급합니다.<br><br>${fd(O.pay)}<br><br><b>${esc(M.co||'')}</b> &nbsp; 대표이사 (인)</div>
+  <div class="sm" style="color:#7f7f7f;margin-top:10px">※ 공제 내역은 예상치입니다. 회사 부담 4대보험은 지급액에 포함되지 않습니다.</div></div>`}
+function afterPay(){
+  const M=payCur();const redraw=()=>{$('#app').innerHTML=vPay();afterPay()};
+  $('#pk')?.addEventListener('change',e=>{S.pk=e.target.value;redraw()});
+  document.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{S.pt=b.dataset.pt;redraw()});
+  $('#pnew')?.addEventListener('click',async()=>{const ks=payKeys();const last=ks[0]?PAYD[ks[0]]:null;
+    const nk=last?(()=>{const [y,m]=ks[0].split('-').map(Number);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`})():dstr(new Date()).slice(0,7);
+    const nm=(ym)=>{const m=String(ym||'').match(/(\d{4})\D+(\d{1,2})/);if(!m)return null;let y=+m[1],mo=+m[2]+1;if(mo>12){mo=1;y++}return [y,mo]};
+    const p2=n=>String(n).padStart(2,'0');let M2;
+    if(last){M2=JSON.parse(JSON.stringify(last));const g=nm(last.gs.ym);if(g){const [y,mo]=g,ld=new Date(y,mo,0).getDate();M2.gs.ym=`${y}년 ${mo}월분`;M2.gs.per=`${y}.${p2(mo)}.01 ~ ${y}.${p2(mo)}.${ld}`;M2.gs.days=ld;M2.gs.pay=''}
+      const b=nm(last.bsm.ym);if(b){const [y,mo]=b,py=mo===1?y-1:y,pm=mo===1?12:mo-1;M2.bsm.ym=`${y}년 ${mo}월분`;M2.bsm.per=`${py}.${p2(pm)}.21 ~ ${y}.${p2(mo)}.20`;M2.bsm.pay=''}
+      for(const p of M2.ppl){for(const k of['ot','spd','sph','spo','tax','ltax'])p[k]=0}}
+    else M2=JSON.parse(JSON.stringify(PAYSEED));
+    try{await paySave(nk,M2);S.pk=nk;S.pt='led';redraw()}catch(e){alert('만들지 못했습니다: '+(e.code||e.message||e))}});
+  $('#pdel')?.addEventListener('click',async()=>{if(!confirm(`${M.gs.ym} 급여 자료를 지울까요? 되돌릴 수 없습니다.`))return;try{await payDelK(S.pk);S.pk=null;redraw()}catch(e){alert('지우지 못했습니다: '+(e.code||e.message||e))}});
+  if(!M)return;
+  document.querySelectorAll('[data-pf]').forEach(el=>el.addEventListener('change',()=>{const [i,k]=el.dataset.pf.split('|');const p=M.ppl[+i];
+    p[k]=el.type==='checkbox'?el.checked:(['n','kind','hire','etcn','org'].includes(k)?el.value.trim():pn(el.value));S.pdirty=true;redraw();$('#pmsg')&&($('#pmsg').textContent='저장하지 않은 변경이 있습니다')}));
+  document.querySelectorAll('[data-ps]').forEach(el=>el.addEventListener('change',()=>{const path=el.dataset.ps.split('.');let o=M;
+    if(path[0]==='r'){M.r={...PAYR,...(M.r||{})};M.r.ci=[...M.r.ci];M.r.ei=[...M.r.ei];o=M.r;path.shift()}
+    for(let i=0;i<path.length-1;i++)o=o[path[i]];const last=path[path.length-1];const v=el.value.trim();
+    o[last]=(/^(hrs|ot|sp|spo|spd|bb|days|\d)$/.test(last))?pn(v):v;S.pdirty=true;$('#pmsg').textContent='저장하지 않은 변경이 있습니다'}));
+  $('#padd')?.addEventListener('click',()=>{M.ppl.push({n:'새 사람',org:'gs',kind:'정규직',hire:'',ins:true,base:PAYR.base,ot:0,spd:0,sph:0,spo:0,etc:0,etcn:''});redraw();$('#pmsg').textContent='저장하지 않은 변경이 있습니다'});
+  document.querySelectorAll('[data-prm]').forEach(b=>b.onclick=()=>{const p=M.ppl[+b.dataset.prm];if(!confirm(`${p.n} 님을 급여대장에서 뺄까요?`))return;M.ppl.splice(+b.dataset.prm,1);redraw();$('#pmsg').textContent='저장하지 않은 변경이 있습니다'});
+  $('#psave')?.addEventListener('click',async()=>{const b=$('#psave');b.disabled=true;$('#pmsg').textContent='저장 중…';try{await paySave(S.pk,M);S.pdirty=false;$('#pmsg').textContent='저장했습니다.'}catch(e){$('#pmsg').textContent='저장하지 못했습니다: '+(e.code||e.message||e)}b.disabled=false});
+  $('#pp')?.addEventListener('change',e=>{S.pp=e.target.value;redraw()});
+  const pr=()=>{document.body.classList.add('pslip');setTimeout(()=>{print();document.body.classList.remove('pslip')},50)};
+  $('#pprint')?.addEventListener('click',pr);
+  $('#pprintall')?.addEventListener('click',()=>{const w=$('.slipwrap');const old=w.innerHTML;w.innerHTML=M.ppl.map(p=>paySlip(M,p,payCalc(p,M))).join('<div class="pgb"></div>');pr();setTimeout(()=>{w.innerHTML=old},500)});
+}
+
+const V={pay:[vPay,afterPay],staff:[vStaff,afterStaff],report:[vReport,afterReport],share:[vShare,afterShare],style:[vStyle,()=>{}],places:[vPlaces,afterPlaces],home:[vHome,afterHome],todo:[vTodo,afterTodo],car:[vCar,afterCar],driver:[vDriver,afterDriver],dper:[vDPer,afterDPer],vehlog:[vVeh,afterVeh],fuel:[vFuel,afterFuel],att:[vAtt,afterAtt],sched:[vSched,afterSched],accounts:[vAcc,afterAcc],mypw:[vMyPw,afterMyPw],dash:[vDash,afterDash],eval:[vEval,afterEval],ops:[vOps,()=>{}],place:[vPlace,()=>{}],history:[vHist,afterHist],week:[()=>{PER='week';return vPeriod()},afterPeriod],meeting:[vMeet,afterMeet],month:[()=>{PER='month';return vPeriod()},afterPeriod],trend:[vTrend,afterTrend],upload:[vUpload,afterUpload],settings:[vSet,afterSet]};
+const G=[['home','홈',[['home','전체 대시보드']]],['todo','할 일',[['todo','할 일 목록']]],['day','일일',[['dash','대시보드'],['eval','평가·보고'],['ops','차량·시간대'],['place','장소'],['history','날짜별 기록']]],['drv','기사·차량',[['car','호차별 일일'],['driver','기사별 일일'],['style','운전 습관'],['places','머문 장소'],['dper','기사별 주간·월간'],['vehlog','차량 기록'],['fuel','주유 기록'],['att','근태'],['sched','근무표']]],['week','주간',[['week','주간 통계'],['meeting','주간회의']]],['month','월간',[['month','월간 통계'],['trend','장기 추이']]],['rep','리포트',[['report','일일 · 주간 · 월간 · 누적 리포트']]],['admin','관리',[['upload','자료 올리기'],['settings','기준값'],['staff','기사 명단·평가 기준'],['pay','급여'],...(SB?[['accounts','계정 관리'],['share','공유 링크 · QR']]:[])]],['me','',[['mypw','비밀번호 바꾸기']]]];
 S.ros=[];
 // ---------- reports ----------
 function drvAgg(xs){const A={},CA={},mk=n=>A[n]??={nm:n,sp:[0,0,0,0],spn:0,ha:0,hd:0,sv:false,lv:0,days:0,cars:new Set(),sched:0,on:0,late:0,early:0,rest:0,x:0,mv:0,km:0,A:0,done:0,st:0,stm:0,b:0,g:{좋음:0,보통:0,주의:0}};
@@ -3874,12 +4026,12 @@ async function openShare(tok){const [U,K]=SB,H={apikey:K,Authorization:'Bearer '
 setInterval(()=>{if(S.view==='home'&&!document.activeElement?.closest?.('#app'))render()},60000);
 function render(){
   let v=location.hash.slice(1);if(v==='period')v='week';if(!V[v])v='home';
-  if(VIEW&&(v==='upload'||v==='settings'||v==='accounts'||v==='share'||v==='staff'))v='home';if(v==='mypw'&&!SB)v='dash';const gr=G.find(g=>g[2].some(x=>x[0]===v))||G[0];document.querySelectorAll('nav [data-g]').forEach(a=>a.classList.toggle('on',a.dataset.g===gr[0]));
+  if(VIEW&&(v==='upload'||v==='settings'||v==='accounts'||v==='share'||v==='staff'||v==='pay'))v='home';if(v==='mypw'&&!SB)v='dash';const gr=G.find(g=>g[2].some(x=>x[0]===v))||G[0];document.querySelectorAll('nav [data-g]').forEach(a=>a.classList.toggle('on',a.dataset.g===gr[0]));
   $('#sub').innerHTML=gr[2].map(([k,n])=>`<a href="#${k}" class="${k===v?'on':''}" ${k===v?'aria-current="page"':''}>${n}</a>`).join('');
   if(VIEW)document.querySelector('nav [data-g=admin]')?.remove();
   if(SB&&!db)return;
   if(db?.share)$('#who').textContent='보기 전용 (공유 링크)';else if(db?.me)$('#who').innerHTML=`${esc(db.me.login)} · <a href="#mypw" style="padding:0;border:0;display:inline;font-weight:400">비밀번호 바꾸기</a> · <a href="#" id="logout" style="padding:0;border:0;display:inline;font-weight:400">로그아웃</a>`,$('#logout').onclick=e=>{e.preventDefault();db.logout()};
-  if(!loaded&&v!=='settings'&&!(DBR&&['home','todo','car','driver','dper','vehlog','fuel','att','sched','style','places'].includes(v))){return}
+  if(!loaded&&v!=='settings'&&v!=='pay'&&!(DBR&&['home','todo','car','driver','dper','vehlog','fuel','att','sched','style','places'].includes(v))){return}
   // keep focus-sensitive views stable
   const act=document.activeElement;if(act&&act.closest?.('#app')&&/^(INPUT|TEXTAREA)$/.test(act.tagName)&&act.type!=='file'&&S.view===v&&S.cur===cur)return;
   S.ros.forEach(r=>r.disconnect());S.ros=[];
@@ -3944,7 +4096,7 @@ async function openSB(){
     for(let i=0;i<del.length;i+=20)await api('/rest/v1/docs?or=('+del.slice(i,i+20).map(k=>'key.like.'+encodeURIComponent('"'+k+'~*"')).join(',')+')',{method:'DELETE'});
     for(const [k,v] of es)v===undefined?all.delete(k):all.set(k,v);fire()}
   const fetchPre=async pre=>{const m=new Map();for(let i=0;;i+=200){const r=await api(`/rest/v1/docs?select=key,val&order=key&limit=200&offset=${i}&key=like.${encodeURIComponent(pre)}*`);for(const x of r)m.set(x.key,x.val);if(r.length<200)break}return[...(await zFix(m))]};
-  return{remote:true,me,all,put,fetchPre,rpc:(n,a)=>api('/rest/v1/rpc/'+n,{method:'POST',body:JSON.stringify(a)}),
+  return{remote:true,me,all,put,fetchPre,payAll:()=>api('/rest/v1/pay?select=key,val&order=key'),payPut:(k,v)=>api('/rest/v1/pay',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{key:k,val:v}])}),payDel:k=>api('/rest/v1/pay?key=eq.'+encodeURIComponent(k),{method:'DELETE'}),rpc:(n,a)=>api('/rest/v1/rpc/'+n,{method:'POST',body:JSON.stringify(a)}),
     logout:async()=>{try{await fetch(U+'/auth/v1/logout',{method:'POST',headers:H(ses?.at)})}catch{}clear();location.hash='';location.reload()},
     collection:c=>({onSnapshot:f=>{const s=()=>f(colSnap(c));subs.push(s);setTimeout(s,0)}}),
     doc:p=>({onSnapshot:f=>{const s=()=>f({exists:all.has(p),data:()=>all.get(p)});subs.push(s);setTimeout(s,0)},set:v=>put([[p,v]]),delete:()=>put([[p,undefined]])})}
