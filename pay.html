@@ -147,6 +147,8 @@ body.slipmode nav [data-g],body.slipmode #sub,body.slipmode #pnew,body.slipmode 
 .slip .two{display:grid;grid-template-columns:1.1fr 1fr;gap:12px}
 .slip .sk tr.tt th{white-space:nowrap;letter-spacing:0;font-size:.95em}
 .slip .sk td.n{white-space:nowrap}.slip .sk tr.tt td{white-space:nowrap;font-size:.95em}
+.slip .net span,.slip .net b{white-space:nowrap}.slip .net small{font-weight:400;font-size:.8em;opacity:.85}
+@media (max-width:600px){.slip .net span{padding:8px 10px;font-size:14px}.slip .net small{display:none}.slip .net b{font-size:18px;padding:0 10px}}
 .slip .net{display:flex;justify-content:space-between;align-items:center;margin-top:16px;border:2px solid #1F3864}.slip .net span{background:#1F3864;color:#fff;font-weight:700;padding:10px 14px}.slip .net b{font-size:22px;color:#1F3864;padding:0 16px}
 .slip .sf{text-align:center;margin-top:26px;line-height:1.6}
 @media (max-width:700px){.slip{padding:18px 12px}.slip .two{grid-template-columns:1fr}}
@@ -3901,7 +3903,7 @@ function paySlip(M,p,c){const O=p.org==='bsm'?M.bsm:M.gs,orgN=p.org==='bsm'?'비
   <div><div class="sh">공제 내역 <span class="sm">(본인 부담 · 예상)</span></div><table class="sk"><tr><th>항 목</th><th>산출 근거</th><th>금 액</th></tr>
    ${rowsD.map(([a,b,v])=>`<tr><th class="l">${a}</th><td class="sm">${p.ins||a.includes('소득')?b:'미적용'}</td><td class="n">${W0(v)}</td></tr>`).join('')}
    <tr class="tt"><th>공제합계</th><td></td><td class="n"><b>${W0(c.ds)}</b></td></tr></table></div></div>
-  <div class="net"><span>차 인 지 급 액 (지급합계 − 공제합계)</span><b>${W0(c.net)} 원</b></div>
+  <div class="net"><span>차인지급액<small> (지급합계 − 공제합계)</small></span><b>${W0(c.net)} 원</b></div>
   <div class="sh">한눈에 보기 — 기본급 대비 얼마를 더 받았나</div><table class="sk">
    ${[['기본급 대비 수당',c.rB,'#C65911','수당 합계 ÷ 기본급'],['지급액 중 기본급',c.sB,'#2F5597','기본급 ÷ 지급합계'],['지급액 중 수당 (잔업·특근 등)',c.sA,'#C65911','수당 ÷ 지급합계'],['연장수당 ÷ 기본급',c.base?c.ot/c.base:null,'#C65911','잔업비가 기본급의 몇 %'],['특근(연장 포함) ÷ 기본급',c.base?(c.sp+c.spo)/c.base:null,'#BF9000','주말·특근이 기본급의 몇 %']].map(([a,v,col,d])=>`<tr><th class="l">${a}</th><td class="n" style="width:70px"><b>${P1(v)}</b></td><td style="width:45%">${payBar(v,col)}</td><td class="sm">${d}</td></tr>`).join('')}</table>
   ${p.ins?`<div class="sh">참고 — 회사 부담 4대보험 · 총 인건비</div><table class="sk c"><tr><th>국민연금</th><th>건강보험</th><th>장기요양</th><th>고용보험</th><th>산재보험</th><th>회사부담 계</th><th>총 인건비</th></tr>
