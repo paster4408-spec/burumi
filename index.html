@@ -135,6 +135,7 @@ tr.mute td{background:#f6f7f9;color:#667}
 .tgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}.tgrid label input{background:#FFF2CC}
 .slip{max-width:800px;margin:0 auto;background:#fff;color:#111;border:1px solid #bfbfbf;padding:34px 40px;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 .slip .st{text-align:center;font-size:28px;font-weight:700;letter-spacing:.5em;color:#1F3864}
+body.slipmode nav [data-g],body.slipmode #sub,body.slipmode #pnew,body.slipmode #pdel,body.slipmode [data-pt]{display:none!important}
 @media (max-width:600px){.slip .st{font-size:22px;letter-spacing:.25em;white-space:nowrap}.slip{overflow-x:auto;padding:14px 10px}.slip table{font-size:12px}}
 .slip .ss{text-align:center;color:#595959;font-size:13px;padding-bottom:8px;border-bottom:3px double #1F3864;margin-bottom:16px}
 .slip .sh{background:#1F3864;color:#fff;font-weight:700;font-size:13px;padding:5px 10px;margin:16px 0 0}
@@ -4034,7 +4035,9 @@ async function openShare(tok){const [U,K]=SB,H={apikey:K,Authorization:'Bearer '
 
 setInterval(()=>{if(S.view==='home'&&!document.activeElement?.closest?.('#app'))render()},60000);
 function render(){
-  let v=location.hash.slice(1);if(v==='period')v='week';if(!V[v])v='home';
+  let v=location.hash.slice(1);if(v===''&&/pay\.html$/.test(location.pathname))v='slip';if(v==='period')v='week';
+  const slipMode=v==='slip';document.body.classList.toggle('slipmode',slipMode);if(slipMode){v='pay';S.pt='slip';document.title='부르미 급여명세서'}
+  if(!V[v])v='home';
   if(VIEW&&(v==='upload'||v==='settings'||v==='accounts'||v==='share'||v==='staff'||v==='pay'))v='home';if(v==='mypw'&&!SB)v='dash';const gr=G.find(g=>g[2].some(x=>x[0]===v))||G[0];document.querySelectorAll('nav [data-g]').forEach(a=>a.classList.toggle('on',a.dataset.g===gr[0]));
   $('#sub').innerHTML=gr[2].map(([k,n])=>`<a href="#${k}" class="${k===v?'on':''}" ${k===v?'aria-current="page"':''}>${n}</a>`).join('');
   if(VIEW)document.querySelector('nav [data-g=admin]')?.remove();
