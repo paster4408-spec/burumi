@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="burumi-sb" content="https://tsarmsilcrkmqkrktned.supabase.co|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRzYXJtc2lsY3JrbXFrcmt0bmVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MTc4ODcsImV4cCI6MjExMzA5Mzg4N30.ezHl2keWsnXLMhEifQOpmmuuAAXCs3yPRIuNNSPvH64">
 <meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1F3864">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="부르미">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>부르미 운행 일일점검</title>
 <meta name="claude:search" content="셔틀 운행 기록 엑셀을 올리면 날짜별 대시보드, 하루 평가 점수와 등급, 최근 7일 비교, 평가 기록을 자동으로 계산해 보여 주는 운영 점검 페이지. 흰 바탕에 짙은 청록 강조색, 표와 막대 차트로 구성된 업무용 대시보드. 일일 운행 리포트, KPI 성적표, 배차 실적 점검표라고도 부른다.">
@@ -127,6 +135,7 @@ tr.mute td{background:#f6f7f9;color:#667}
 .tgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}.tgrid label input{background:#FFF2CC}
 .slip{max-width:800px;margin:0 auto;background:#fff;color:#111;border:1px solid #bfbfbf;padding:34px 40px;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 .slip .st{text-align:center;font-size:28px;font-weight:700;letter-spacing:.5em;color:#1F3864}
+@media (max-width:600px){.slip .st{font-size:22px;letter-spacing:.25em;white-space:nowrap}.slip{overflow-x:auto;padding:14px 10px}.slip table{font-size:12px}}
 .slip .ss{text-align:center;color:#595959;font-size:13px;padding-bottom:8px;border-bottom:3px double #1F3864;margin-bottom:16px}
 .slip .sh{background:#1F3864;color:#fff;font-weight:700;font-size:13px;padding:5px 10px;margin:16px 0 0}
 .slip table.sk{width:100%;border-collapse:collapse;font-size:13px}.slip .sk th,.slip .sk td{border:1px solid #a6a6a6;padding:6px 8px}
@@ -4151,5 +4160,6 @@ async function openLocal(){
 })();
 }
 </script>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
 </body>
 </html>
